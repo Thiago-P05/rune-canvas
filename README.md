@@ -1,8 +1,13 @@
+![Canvas en Rune](docs/canvas-preview.jpg)
+
+Vista del panel Canvas junto al chat.
+
 # rune-canvas — Canvas (extensión local de Rune)
 
 Lienzo vectorial junto al chat. Esta carpeta es una **fuente nueva y autocontenida**
-del panel Canvas, separada de Arquitectura. No está instalada ni empaquetada: eso
-queda para otra unidad. El árbol histórico `extra/opencode-rune-canvas` no se tocó.
+del panel Canvas, separada de Arquitectura. La fuente es **0.8.1** y la copia
+instalada coincide con estos archivos; no se afirma que Rune ya se haya recargado
+para activarla. El árbol histórico `extra/opencode-rune-canvas` no se tocó.
 
 ## Manifiesto
 
