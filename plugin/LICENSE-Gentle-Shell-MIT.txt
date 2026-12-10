@@ -1,0 +1,72 @@
+Gentle Shell — MIT License
+=====================================================================
+
+Source:  https://github.com/Gentleman-Programming/gentle-shell-gpui
+Tag:     v0.1.31
+Commit:  c8eb9c70baff1171da3e3542fdf7ffdbc9c70899
+
+Files adapted in this plugin:
+  plugin/architecture-model.js   <- crates/core/src/genui/diagram.rs
+  plugin/architecture-layout.js  <- crates/core/src/genui/layout.rs
+
+Upstream declares MIT in Cargo.toml line 10 ("license = \"MIT\"") and in
+README.md lines 375-381 (license badge). The pinned release does not ship a
+root LICENSE file (LICENSE, LICENSE.md, NOTICE and THIRD_PARTY_NOTICES.md all
+return 404 at that commit), so the standard MIT text is reproduced below.
+
+---------------------------------------------------------------------
+MIT License
+
+Copyright (c) the Gentle Shell authors and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+---------------------------------------------------------------------
+
+Trademark notice (preserved from the upstream README, lines 377-381)
+---------------------------------------------------------------------
+"The gentle-shell(TM) and gentle-pi(TM) names and associated logos are
+trademarks of Alan Buscaglia. The MIT License applies to the code; it does not
+permit implying endorsement or official affiliation. See Gentle Shell's
+TRADEMARKS.md (https://github.com/Gentleman-Programming/gentle-shell/blob/main/TRADEMARKS.md)."
+
+This Rune port is an independent adaptation. It does not claim affiliation
+with or endorsement by Gentle Shell or Alan Buscaglia, and does not use the
+Gentle Shell or gentle-pi names or logos as its own branding.
+
+Scope of this port
+---------------------------------------------------------------------
+Ported (JavaScript, no Rust, no GPUI, no network/filesystem access):
+  - Diagram spec model, enums, limits, lenient parsing and errors
+    (crates/core/src/genui/diagram.rs).
+  - Layered auto-layout: DFS back edges, longest-path ranks, group bands,
+    dummy vertices, barycenter sweeps, adjacent transpositions, crossing
+    counting, orthogonal routing with channels/ports, rounded-corner cubics,
+    self-loops, label placement (crates/core/src/genui/layout.rs).
+
+Not ported:
+  - The GPUI renderer and interaction
+    (crates/app/src/features/genui/{diagram,paint,look,view,pointer}.rs),
+    including node_card, minimap, theming, animation and hit-testing.
+  - The gentle_ui tool plumbing, patches/updates, CodeRef path validation,
+    live panels, and every non-diagram gentle_ui kind.
+  - "merman" (an unrelated Markdown/Mermaid preview) and any Markdown view.
+
+Differences from upstream are listed in the header of
+plugin/architecture-layout.js; parity is claimed for the ported algorithms
+only, not for the visual renderer.

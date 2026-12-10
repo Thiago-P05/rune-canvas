@@ -1,0 +1,19 @@
+id = "rune-canvas"
+name = "Canvas"
+version = "0.8.1"
+contract = "1.14"
+entry = "init.js"
+description = "Un lienzo vectorial junto al chat."
+
+[[stores]]
+name = "drawings"
+
+# Puente heredado: la lista de diagramas que este plugin dibujaba antes de la
+# separación. Se declara para seguir leyendo el Store antiguo; el plugin ya no
+# registra el panel de Arquitectura ni escribe aquí.
+[[stores]]
+name = "architectures"
+
+[[stores]]
+name = "canvasLocks"
+scope = "session"
