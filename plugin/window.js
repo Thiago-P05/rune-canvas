@@ -588,7 +588,7 @@ module.exports=function create(ctx,options={}){
     const registered=ctx.AddMcpTool(spec);
     if(!registered) throw new Error("canvas_draw: the host did not register the MCP tool");
     ctx.AddCommand({id:"open",title:"Abrir Canvas",slash:{name:"canvas"},run:()=>layout.OpenPanel("main")});
-    ctx.AddPanel({id:"main",title:"Canvas",description:"Dibujá junto al chat",launcher:true,width:440,
+    ctx.AddPanel({id:"main",title:"Canvas",icon:"canvas",launcher:true,width:440,
         onClose:()=>{panel.open=false;panel.state="closed";panelEpoch++;panelWasOpen=false;frame.reset();framePaper.reset();glyphs.release();samples.release();moreOpen=false;active=null;pan=null;middleDown=false;dbl=null;handleHot=false;dropEdit();if(s)m.cancel(s);
             // Closing releases every handle and drops what was in flight; a pasted capture dies here,
             // a project file comes back by path when the panel reopens.
