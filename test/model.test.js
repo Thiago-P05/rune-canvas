@@ -31,8 +31,8 @@ test("a note keeps its z-order above earlier ink and below later ink",()=>{
     s.tool="pen";m.start(s,0,40);m.finish(s,30,40);
     const art=svg(s,350,550);
     const note=art.indexOf('<g transform="translate(10 20)');
-    const before=art.indexOf('<path stroke="#e6a5cc"');
-    const after=art.lastIndexOf('<path stroke="#e6a5cc"');
+    const before=art.indexOf('<path stroke="#eeeeee"');
+    const after=art.lastIndexOf('<path stroke="#eeeeee"');
     a.ok(note>before&&note<after);
 });
 test("notes are vector outlines, including Spanish accents and missing glyphs",()=>{
@@ -49,7 +49,7 @@ test("notes are vector outlines, including Spanish accents and missing glyphs",(
     a.ok(!art.includes("Hola"));
     a.ok(!art.includes("Canción"));
     a.ok((art.match(/<path /g)||[]).length>20);
-    a.ok(art.includes('fill="#e6a5cc"'));
+    a.ok(art.includes('fill="#eeeeee"'));
 });
 test("directory preferred, no cross-namespace collisions",()=>{
     a.equal(m.key("a","1"),m.key("a","2"));a.notEqual(m.key("a","1"),m.key("b","1"));

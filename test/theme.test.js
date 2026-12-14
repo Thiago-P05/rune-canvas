@@ -30,7 +30,7 @@ test("chrome text and controls have contrast on both papers",()=>{
     a.ok(th.contrast(C.error,C.card)>=4.5,"error "+dark);
     a.ok(th.contrast(C.rim,C.paper)>=1.2,"border is visible "+dark);
   }
-  a.equal(th.chrome.dark.paper,"#100c10");a.equal(th.chrome.light.paper,"#ffffff");
+  a.equal(th.chrome.dark.paper,"#000000");a.equal(th.chrome.light.paper,"#ffffff");
   a.equal(th.canvas.dark.paper,th.chrome.dark.paper);a.equal(th.diagram.dark.paper,th.canvas.dark.paper);
   a.equal(th.diagram.dark.dots,th.canvas.dark.dots);a.equal(th.diagram.light.paper,th.canvas.light.paper);
 });

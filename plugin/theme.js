@@ -1,6 +1,6 @@
 // Shared light/dark palettes and the host-theme reader for both panels.
 //
-// Dark is the Canvas paper (#100c10 with subtle dots); light is a real white. The host scheme
+// Surfaces mirror Rune's neutral black/white UI. The host scheme
 // comes from the documented Theme service (IsDark / Changed), which a 1.14 host may not
 // expose: every read is guarded, then falls back to view.dark (contract 1.15, optional) and
 // finally to dark, so nothing here is a requirement of the plugin contract.
@@ -21,16 +21,16 @@ const tones = {
 // Everything the architecture SVG paints besides the accent tones.
 const diagram = {
   dark: {
-    paper: "#100c10", dots: "#3b3039", card: "#1d171d", shadow: "#0a070a", shadowOpacity: 1,
-    tint: ".12", groupFill: ".07", tagFill: ".18", title: "#f6eff5", desc: "#d9cdd6", glyph: "#16101a",
-    select: "#fff0fa", pill: "#191319", pillStroke: "#463645", pillText: "#ece3ea",
-    miniFill: "#161116", miniStroke: "#463645", miniEdge: "#5d4a5b", miniSelect: "#ffffff", miniView: "#e6d9e2",
+    paper: "#000000", dots: "#303030", card: "#1a1a1a", shadow: "#080808", shadowOpacity: 1,
+    tint: ".12", groupFill: ".07", tagFill: ".18", title: "#fafafa", desc: "#d0d0d0", glyph: "#141414",
+    select: "#fafafa", pill: "#161616", pillStroke: "#363636", pillText: "#e9e9e9",
+    miniFill: "#161616", miniStroke: "#363636", miniEdge: "#595959", miniSelect: "#ffffff", miniView: "#dedede",
   },
   light: {
-    paper: "#ffffff", dots: "#ddd6e0", card: "#ffffff", shadow: "#2a1f33", shadowOpacity: ".1",
-    tint: ".09", groupFill: ".06", tagFill: ".1", title: "#16111a", desc: "#4d4453", glyph: "#ffffff",
-    select: "#16111a", pill: "#ffffff", pillStroke: "#cdc4d1", pillText: "#2a2230",
-    miniFill: "#f6f3f7", miniStroke: "#cdc4d1", miniEdge: "#a79fae", miniSelect: "#16111a", miniView: "#3a3040",
+    paper: "#ffffff", dots: "#dddddd", card: "#ffffff", shadow: "#222222", shadowOpacity: ".1",
+    tint: ".09", groupFill: ".06", tagFill: ".1", title: "#171717", desc: "#494949", glyph: "#ffffff",
+    select: "#171717", pill: "#ffffff", pillStroke: "#cccccc", pillText: "#262626",
+    miniFill: "#f6f6f6", miniStroke: "#cccccc", miniEdge: "#a4a4a4", miniSelect: "#171717", miniView: "#363636",
   },
 };
 
@@ -38,20 +38,21 @@ const diagram = {
 // host's own theme and need nothing here.
 const chrome = {
   dark: {
-    paper: "#100c10", bar: "#161116", card: "#261e26", rim: "#463645", ink: "#f6eff5", muted: "#bfb0bc",
-    faint: "#8f7f8c", chip: "#2e252c", chipOn: "#5c3b52", chipRim: "#554451", chipOnRim: "#efb4d6",
-    chipHover: "#3a2d37", error: "#ffb4a4", scrim: "#100c10",
+    paper: "#000000", bar: "#161616", card: "#1a1a1a", rim: "#363636", ink: "#fafafa", muted: "#b3b3b3",
+    faint: "#919191", chip: "#262626", chipOn: "#333333", chipRim: "#515151", chipOnRim: "#eeeeee",
+    chipHover: "#303030", error: "#ffb4a4", scrim: "#000000",
   },
   light: {
-    paper: "#ffffff", bar: "#ffffff", card: "#ffffff", rim: "#d6ccd9", ink: "#16111a", muted: "#5d5363",
-    faint: "#7a707f", chip: "#f3eff5", chipOn: "#f3d9e8", chipRim: "#cbc1cf", chipOnRim: "#a8286f",
-    chipHover: "#e9e3ec", error: "#b3261e", scrim: "#ffffff",
+    paper: "#ffffff", bar: "#ffffff", card: "#ffffff", rim: "#d0d0d0", ink: "#171717", muted: "#545454",
+    faint: "#707070", chip: "#f1f1f1", chipOn: "#e6e6e6", chipRim: "#c6c6c6", chipOnRim: "#363636",
+    chipHover: "#e6e6e6", error: "#b3261e", scrim: "#ffffff",
   },
 };
 
 // Canvas ink as stored (dark-paper values) -> the value painted on white. Documents are never
 // rewritten: the map is applied at paint time only.
 const canvasInk = {
+  "#eeeeee": "#262626",
   // strokes: malva, marfil, menta (the agent's palette) and four more for hand drawing
   "#e6a5cc": "#b4337f", "#f7edde": "#2a2230", "#97c9bc": "#1b7a68",
   "#93baff": "#2f5fd0", "#edc47d": "#946000", "#f08a8a": "#c0313f", "#a4d58f": "#3d7a1c",
@@ -60,8 +61,8 @@ const canvasInk = {
   "#3b4f7a": "#d3def7", "#6e5a2a": "#f3e3b8", "#6b3a3f": "#f6cdd0",
 };
 const canvas = {
-  dark: { paper: "#100c10", dots: "#3b3039", select: "#ffd4ef", guide: "#ffffff" },
-  light: { paper: "#ffffff", dots: "#ddd6e0", select: "#a8286f", guide: "#16111a" },
+  dark: { paper: "#000000", dots: "#303030", select: "#eeeeee", guide: "#ffffff" },
+  light: { paper: "#ffffff", dots: "#dddddd", select: "#363636", guide: "#171717" },
 };
 function ink(color, dark) {
   if (dark || typeof color !== "string") return color;

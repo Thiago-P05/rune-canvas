@@ -3,8 +3,8 @@ const S=require("../plugin/canvas-style");
 const createLock=require("../plugin/canvas-lock");
 
 // ------------------------------------------------------------------- style --
-test("the style defaults keep the 0.4.0 look; the new fields are optional",()=>{
-    a.deepEqual(S.DEFAULTS,{ink:"#e6a5cc",fill:"none",width:3,opacity:1,penMode:"monoline",lineStyle:"solid",fillStyle:"solid"});
+test("new strokes default to neutral ink; the new fields are optional",()=>{
+    a.deepEqual(S.DEFAULTS,{ink:"#eeeeee",fill:"none",width:3,opacity:1,penMode:"monoline",lineStyle:"solid",fillStyle:"solid"});
     a.deepEqual(S.PEN_MODES.map(v=>v[0]),["monoline","pen","fountain"]);
     a.deepEqual(S.LINE_STYLES.map(v=>v[0]),["solid","dashed","dotted"]);
     a.deepEqual(S.FILL_STYLES.map(v=>v[0]),["solid","soft","hatch"]);

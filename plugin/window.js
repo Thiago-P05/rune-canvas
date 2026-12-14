@@ -36,7 +36,7 @@ const MORE=["rect","arrow","line","ellipse"];   // live in the overflow menu on 
 // Stroke / fill / opacity / width choices. The first entries of each list are the values the
 // agent tool and the documents already use, so existing drawings and `pick-*-<i>` keys keep
 // their meaning; the rest only add choices (stored values are plain strings and numbers).
-const INKS=[["#e6a5cc","Malva"],["#f7edde","Marfil"],["#97c9bc","Menta"],["#93baff","Cielo"],["#edc47d","Ámbar"],["#f08a8a","Coral"],["#a4d58f","Lima"]];
+const INKS=[["#e6a5cc","Malva"],["#f7edde","Marfil"],["#97c9bc","Menta"],["#93baff","Cielo"],["#edc47d","Ámbar"],["#f08a8a","Coral"],["#a4d58f","Lima"],["#eeeeee","Neutro"]];
 const FILLS=[["none","Ninguno"],["#69435e","Ciruela"],["#3b635d","Pino"],["#3b4f7a","Azul"],["#6e5a2a","Ocre"],["#6b3a3f","Granate"]];
 const OPACITIES=[[.25,"25%"],[.5,"50%"],[.75,"75%"],[1,"100%"]];
 const WIDTHS=[[1,"1 pt"],[2,"2 pt"],[3,"3 pt"],[5,"5 pt"],[8,"8 pt"],[12,"12 pt"]];
@@ -681,8 +681,11 @@ module.exports=function create(ctx,options={}){
                 else if(plain&&shortcut[k]){pickTool(shortcut[k]);}
             };
             surfaceKey=e=>{if(active===identity)onKey(e);};
+            // Rune may show the placeholder for a newly loaded texture on its first paint.
+            // Only opaque, single-layer boards can safely cover a previous picture.
+            const fallback=!layered && frame.previous!=null;
             const surface=ui.surface({key:"paper",w,h,image,fit:"fill",focusable:true,
-                label:"Lienzo. Arrastrá para dibujar; el borrador barre al arrastrar; Suprimir borra la selección. V cursor, H mano, L lazo, P lápiz, M marcador, E borrador, T texto, N nota.",placeholder:layered?ui.hex("#00000000"):paper,
+                label:"Lienzo. Arrastrá para dibujar; el borrador barre al arrastrar; Suprimir borra la selección. V cursor, H mano, L lazo, P lápiz, M marcador, E borrador, T texto, N nota.",placeholder:layered||fallback?ui.hex("#00000000"):paper,
                 cursor:pan?"grabbing":s.drag&&s.drag.tool==="resize"||handleHot?"nesw-resize":s.tool==="hand"?"grab":s.tool==="select"?"move":s.tool==="text"?"text":"crosshair",
                 onPointerDown:fn(e=>{
                     // A held middle button is a temporary Mano. It never starts a model gesture,
@@ -973,13 +976,13 @@ module.exports=function create(ctx,options={}){
                     }))]);
             }
             const dot=(val,size)=>ui.box({w:size,h:size,radius:size/2,fill:ui.hex(theme.ink(val,dark)),border:ui.hex(C.rim)},[]);
-            const swatch=(val,on)=>({size:18,mark:val==="none"
+            const swatch=(val,on,size=18)=>({size,mark:val==="none"
                 ?ui.box({w:18,h:18,radius:9,border:ui.hex(C.faint),borderWidth:1.5,center:true},[ui.text("∅",{size:12,color:ink})])
-                :dot(val,18)});
+                :dot(val,size)});
             // Marks for the contextual row use boxes only: no new icon set, no fake icon.
             const strip=(width,height,color)=>ui.box({w:width,h:height,radius:height/2,fill:ui.hex(color)},[]);
             const strokeInk=()=>theme.ink(currentStyle.ink,dark);
-            const fillInk=()=>theme.ink(currentStyle.fill==="none"?"#e6a5cc":currentStyle.fill,dark);
+            const fillInk=()=>theme.ink(currentStyle.fill==="none"?currentStyle.ink:currentStyle.fill,dark);
             // The brush chips are the real brush: the same stroke object, painted by the same
             // painter, at the width the next stroke will have (art.sample via canvas-samples).
             const penMark=(val,on,name)=>{
@@ -1010,7 +1013,7 @@ module.exports=function create(ctx,options={}){
                     // One short line that always fits the card (no wrapping, no truncation).
                     inspector.push(ui.text(selected.length+" piezas · Supr para borrar",{size:10,color:ink}));
                 } else if(type==="marker"){
-                    inspector.push(palette("ink","Trazo",INKS,swatch),
+                    inspector.push(palette("ink","Trazo",INKS,(val,on)=>swatch(val,on,15)),
                         choiceRow("markerWidth","Grosor del marcador",MARKER_WIDTHS,markerWidthMark),
                         choiceRow("markerOpacity","Intensidad del marcador",MARKER_OPACITIES,markerOpacityMark));
                 } else if(type==="image"){
@@ -1020,7 +1023,7 @@ module.exports=function create(ctx,options={}){
                 } else if(type==="sticky"){
                     inspector.push(ui.text("Papel y tinta propios · Enter edita",{size:10,color:muted}));
                 } else if(type==="text"){
-                    inspector.push(palette("ink","Trazo",INKS,swatch),
+                    inspector.push(palette("ink","Trazo",INKS,(val,on)=>swatch(val,on,15)),
                         palette("opacity","Opacidad",OPACITIES,(val,on)=>({size:26,mark:ui.text(String(Math.round(val*100)),{size:10,color:ink,weight:on?"semibold":"regular"})})));
                     if(target){
                         const size=T.size(target);
@@ -1031,7 +1034,7 @@ module.exports=function create(ctx,options={}){
                                 ib("text-larger","plus","Agrandar el texto (+)",lockedAction(()=>{ if(nudgeSize(1))focusCanvas(); }),{disabled:locked||size>=T.MAX})])]));
                     }
                 } else {
-                    inspector.push(palette("ink","Trazo",INKS,swatch),palette("fill","Relleno",FILLS,swatch),
+                    inspector.push(palette("ink","Trazo",INKS,(val,on)=>swatch(val,on,15)),palette("fill","Relleno",FILLS,swatch),
                         palette("opacity","Opacidad",OPACITIES,(val,on)=>({size:26,mark:ui.text(String(Math.round(val*100)),{size:10,color:ink,weight:on?"semibold":"regular"})})),
                         palette("width","Grosor",WIDTHS,(val)=>({size:20,mark:ui.box({w:Math.max(3,Math.min(16,val*1.2+3)),h:Math.max(3,Math.min(16,val*1.2+3)),
                             radius:8,fill:ink},[])})));
@@ -1044,7 +1047,8 @@ module.exports=function create(ctx,options={}){
             // Icon handles requested in this render can still fail after their first frame: look again
             // once, shortly after (icons.js re-checks every use and re-requests a failed one).
             if(glyphs.fresh())later(refresh,RECHECK_S);
-            return ui.box({w,h,fill:paper,clip:true},[...base,surface,
+            return ui.box({w,h,fill:paper,clip:true},[...base,
+                ...(fallback?[ui.image({key:"paper-frame",image:frame.previous,w,h,fit:"fill",pin:{left:0,top:0}})]:[]),surface,
                 ui.col({...panelStyle,key:"style",gap:6,pad:8,align:"stretch",pin:{top:8,right:8},maxW:Math.min(218,w-16)},inspector),
                 ...overlay,bar]);
         }});

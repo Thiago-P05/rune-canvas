@@ -133,7 +133,7 @@ test("no image node is built while the paper handle is not ready, and the box st
     const h=host({ids:true,paperLoading:true});h.seed(KEY,[PHOTO]);
     let k=h.render();
     a.ok(!k["paper-layer"],"no paper node without a handle");
-    a.equal(k.__tree.p.fill,"#100c10","the solid dark paper fills the panel meanwhile");
+    a.equal(k.__tree.p.fill,"#000000","the solid dark paper fills the panel meanwhile");
     a.equal(k.paper.placeholder,"#00000000","the ink layer stays transparent over it");
     a.equal(h.paper(),1);
     h.releasePaper();

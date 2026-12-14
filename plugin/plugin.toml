@@ -1,6 +1,6 @@
 id = "rune-canvas"
 name = "Canvas"
-version = "0.8.1"
+version = "0.8.3"
 contract = "1.14"
 entry = "init.js"
 description = "Un lienzo vectorial junto al chat."

@@ -87,8 +87,8 @@ test("the card and its text keep contrast on both papers without being rewritten
     a.equal(bodyOf(outD),bodyOf(outL));          // the sticky is physical paper, not a theme ink
     a.ok(theme.contrast(notes.STICKY.ink,notes.STICKY.fill)>=7);
     a.ok(theme.contrast(notes.STICKY.border,"#ffffff")>=3);
-    a.ok(theme.contrast(notes.STICKY.border,"#100c10")>=3);
-    a.ok(theme.contrast(notes.STICKY.fill,"#100c10")>=7);
+    a.ok(theme.contrast(notes.STICKY.border,"#000000")>=3);
+    a.ok(theme.contrast(notes.STICKY.fill,"#000000")>=7);
 });
 
 test("multiline editing has a clear character and line limit and is one undo step",()=>{

@@ -115,11 +115,11 @@ test("the hint above the bar says what Cursor, Mano and the other tools will do"
 // ---------------------------------------------------------------------- style --
 test("the style palette: round swatches for stroke and fill, 25/50/75/100 opacity, six widths, legacy keys intact",()=>{
     const h=host(),k=h.render();
-    for(let i=0;i<7;i++)a.ok(k["pick-ink-"+i],"ink "+i);
+    for(let i=0;i<8;i++)a.ok(k["pick-ink-"+i],"ink "+i);
     for(let i=0;i<6;i++)a.ok(k["pick-fill-"+i],"fill "+i);
     for(let i=0;i<4;i++)a.ok(k["pick-opacity-"+i],"opacity "+i);
     for(let i=0;i<6;i++)a.ok(k["pick-width-"+i],"width "+i);
-    a.ok(!k["pick-ink-7"]&&!k["pick-fill-6"]&&!k["pick-opacity-4"]&&!k["pick-width-6"]);
+    a.ok(!k["pick-ink-8"]&&!k["pick-fill-6"]&&!k["pick-opacity-4"]&&!k["pick-width-6"]);
     for(const key of ["pick-ink-0","pick-fill-0","pick-opacity-0","pick-width-0"])a.equal(k[key].radius,k[key].w/2,key+" is a circle");
     a.equal(k["pick-fill-0"].label,"Relleno: Ninguno (seleccionado)");           // "none" is a marked choice
     const pick=(key)=>h.render()[key].onPress();
@@ -139,7 +139,7 @@ test("a swatch restyles the selected object as one undo step and marks the curre
     k["pick-ink-5"].onPress();a.equal(s().doc[0].ink,"#f08a8a");a.equal(s().past.length,2);
     k=h.render();a.ok(k["pick-ink-5"].label.endsWith("(seleccionado)")&&!k["pick-ink-0"].label.endsWith("(seleccionado)"));
     a.equal(k["pick-ink-5"].borderWidth,2);a.notEqual(k["pick-ink-5"].border,k["pick-ink-0"].border);
-    h.api.undo();a.equal(s().doc[0].ink,"#e6a5cc");
+    h.api.undo();a.equal(s().doc[0].ink,"#eeeeee");
 });
 test("the inspector starts folded on a narrow panel and opens from its toggle",()=>{
     let h=host({width:350}),k=h.render();
@@ -207,15 +207,17 @@ test("Texto has no field in the inspector: the editor opens on the paper and a l
 // ---------------------------------------------------------------------- theme --
 test("the Canvas follows Theme.IsDark: white paper in light, the Canvas paper in dark, repaint on Changed",()=>{
     const h=host();h.render();
-    const dark=h.boards().pop();a.ok(dark.includes('fill="#100c10"'));
+    const dark=h.boards().pop();a.ok(dark.includes('fill="#000000"'));
     h.theme.dark=false;h.theme.handlers.forEach(f=>f());a.ok(h.fires()>0);
     const k=h.render();const light=h.boards().pop();
-    a.ok(light.includes('<rect width="100%" height="100%" fill="#ffffff"/>')&&!light.includes("#100c10"));
-    a.equal(k.paper.placeholder,"#ffffff");
-    h.theme.dark=true;h.render();a.ok(h.boards().pop().includes('fill="#100c10"'));
+    a.ok(light.includes('<rect width="100%" height="100%" fill="#ffffff"/>')&&!light.includes("#000000"));
+    a.equal(k.__tree.p.fill,"#ffffff");
+    a.equal(k.paper.image,light);
+    a.equal(k.paper.placeholder,"#00000000"); // let the backing image cover the upload
+    h.theme.dark=true;h.render();a.ok(h.boards().pop().includes('fill="#000000"'));
 });
 test("without a Theme service the Canvas stays dark",()=>{
-    const h=host({noTheme:true});h.render();a.ok(h.boards().pop().includes('fill="#100c10"'));
+    const h=host({noTheme:true});h.render();a.ok(h.boards().pop().includes('fill="#000000"'));
 });
 test("a theme flip repaints once and fields or palette picks do not repaint the board",()=>{
     const h=host();h.render();const base=h.boards().length;
@@ -347,4 +349,18 @@ test("line and fill style rows commit only their type and share the same undo",(
     a.equal(s().past.length,p2+1);
     a.equal(h.drawingsVersion(),fillVersion+1);
     h.api.undo();a.equal(s().doc[1].fillStyle,"solid");
+});
+
+test("pan keeps the last opaque frame under the input surface without writing or crossing servers",()=>{
+    const h=host(), first=h.render();
+    a.equal(first["paper-frame"],undefined);
+    a.match(first["pick-ink-7"].label,/Neutro \(seleccionado\)/);
+    first.paper.onScroll({dx:13,dy:17});
+    const moved=h.render();
+    a.notEqual(moved.paper.image,first.paper.image);
+    a.equal(moved["paper-frame"].image,first.paper.image);
+    a.equal(moved.paper.placeholder,"#00000000");
+    a.equal(h.drawingsVersion(),0);
+    h.server.key="other";
+    a.equal(h.render()["paper-frame"],undefined);
 });

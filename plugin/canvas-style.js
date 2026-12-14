@@ -24,10 +24,10 @@ const PEN = {
 // without changing the legacy pen defaults.
 const MARKER = { width: 12, minWidth: 4, maxWidth: 48, opacity: .45, minOpacity: .1, maxOpacity: .9 };
 
-// The current drawing style. `ink`, `fill`, `width` and `opacity` are the 0.4.0 defaults;
-// the rest are the optional additions.
+// New hand-drawn strokes start with neutral ink. Stored colors and the explicit MCP palette
+// are unaffected.
 const DEFAULTS = {
-    ink: "#e6a5cc",
+    ink: "#eeeeee",
     fill: "none",
     width: 3,
     opacity: 1,

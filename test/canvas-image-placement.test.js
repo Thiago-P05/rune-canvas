@@ -378,11 +378,11 @@ test("without images the split layers keep the same ink and the full layer is th
     a.equal(full,explicit);
     const inkLayer=svg(s,800,699,{layer:"ink"}),paper=svg(s,800,699,{layer:"paper"});
     a.ok(inkLayer.startsWith("<svg")&&inkLayer.endsWith("</svg>"));
-    a.equal(inkLayer.includes('fill="#100c10"'),false,"the ink layer is transparent");
+    a.equal(inkLayer.includes('fill="#000000"'),false,"the ink layer is transparent");
     a.equal(inkLayer.includes("url(#dots)"),false,"no grid under the ink");
     a.ok(inkLayer.includes("M10 10 L40 20 L80 60"),"the strokes are still there");
     a.ok(inkLayer.includes('stroke-dasharray="4 3"'),"the selection frame travels with the ink");
-    a.ok(paper.includes('fill="#100c10"')&&paper.includes("url(#dots)"));
+    a.ok(paper.includes('fill="#000000"')&&paper.includes("url(#dots)"));
     a.equal(paper.includes("<path"),false,"the paper layer carries no ink");
     a.equal(paper.includes("<g transform="),false);
 });
@@ -411,12 +411,12 @@ test("a selected image keeps its frame in the transparent layer and dims with th
     m.image.create(s,300,200,FILE);
     s.sel=0;
     a.ok(svg(s,800,699,{layer:"ink"}).includes('stroke-dasharray="4 3"'));
-    a.ok(svg(s,800,699).includes('fill="none" stroke="#ffd4ef"'));
+    a.ok(svg(s,800,699).includes('fill="none" stroke="#eeeeee"'));
     s.drag={tool:"erase",trail:[[0,0],[10,10]],hit:new Set([0])};
     a.ok(svg(s,800,699).includes('opacity="0.35"'),"the sweep dims the whole card");
 });
 
-test("the 0.6.0 painted SVG at rest is still byte-identical (golden hash)",()=>{
+test("the unlayered SVG at rest is pinned to the neutral palette (golden hash)",()=>{
     const doc=[
         ink("pen",[[10,10],[40,20],[80,60]]),
         ink("rect",[[30,40],[110,40],[110,90],[30,90]],{ink:"#f7edde",fill:"#69435e",width:6,opacity:.65}),
@@ -425,7 +425,7 @@ test("the 0.6.0 painted SVG at rest is still byte-identical (golden hash)",()=>{
         ink("text",[[20,220]],{text:"Canción ¿qué? ñandú",ink:"#f7edde"}),
     ];
     const hash=crypto.createHash("sha256").update(svg(state(doc,{sel:1}),800,699)).digest("hex").slice(0,16);
-    a.equal(hash,"b2ce6d5740de8cf1");
+    a.equal(hash,"24133ec7a1003d13");
 });
 
 // ------------------------------------------------------------------ rehydration --

@@ -60,9 +60,9 @@ test("the same sampled route paints three visibly different brushes at the defau
     const outM=svg(view([mono.doc[0]]),800,600);
     const outP=svg(view([pluma.doc[0]]),800,600);
     const outN=svg(view([nib.doc[0]]),800,600);
-    a.ok(outM.includes('stroke="#e6a5cc"')&&!outM.includes('fill="#e6a5cc"'));
-    a.ok(!outP.includes('stroke="#e6a5cc"')&&outP.includes('fill="#e6a5cc"'));
-    a.ok(!outN.includes('stroke="#e6a5cc"')&&outN.includes('fill="#e6a5cc"'));
+    a.ok(outM.includes('stroke="#eeeeee"')&&!outM.includes('fill="#eeeeee"'));
+    a.ok(!outP.includes('stroke="#eeeeee"')&&outP.includes('fill="#eeeeee"'));
+    a.ok(!outN.includes('stroke="#eeeeee"')&&outN.includes('fill="#eeeeee"'));
     a.notEqual(bodyOf(outM),bodyOf(outP));
     a.notEqual(bodyOf(outP),bodyOf(outN));
     // The caps are the measured profile, not a seeded attribute: Pluma ends thin, its body wide.

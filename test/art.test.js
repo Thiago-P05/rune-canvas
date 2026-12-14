@@ -45,8 +45,8 @@ test("the erase preview still dims committed objects and draws the guide",()=>{
 
 test("a selection box follows a committed object but is dropped when it leaves the view",()=>{
   const o=ink("rect",[[10,10],[110,10],[110,60],[10,60]]);
-  a.ok(svg(state([o],{sel:0}),800,699).includes("#ffd4ef"));
-  a.ok(!svg(state([o],{sel:0,x:-5000,y:-5000}),800,699).includes("#ffd4ef"));
+  a.ok(svg(state([o],{sel:0}),800,699).includes("#eeeeee"));
+  a.ok(!svg(state([o],{sel:0,x:-5000,y:-5000}),800,699).includes("#eeeeee"));
 });
 
 test("notes are vector outlines with accents, and no native text",()=>{
@@ -67,9 +67,9 @@ const DOC=[
 ];
 test("light paints a real white paper with the mapped inks; dark stays the Canvas paper",()=>{
   const dark=svg(state(DOC),800,699),light=svg(state(DOC),800,699,{dark:false});
-  a.ok(dark.includes('fill="#100c10"')&&dark.includes('fill="#3b3039"'));
-  a.ok(light.includes('<rect width="100%" height="100%" fill="#ffffff"/>')&&light.includes('fill="#ddd6e0"'));
-  a.ok(!light.includes("#100c10")&&!light.includes("#f7edde")&&!light.includes("#e6a5cc"));
+  a.ok(dark.includes('fill="#000000"')&&dark.includes('fill="#303030"'));
+  a.ok(light.includes('<rect width="100%" height="100%" fill="#ffffff"/>')&&light.includes('fill="#dddddd"'));
+  a.ok(!light.includes("#000000")&&!light.includes("#f7edde")&&!light.includes("#e6a5cc"));
   a.ok(light.includes("#2a2230")&&light.includes("#f1cfe4")&&light.includes("#b4337f")&&light.includes("#d3def7"));
   a.equal(svg(state(DOC),800,699,{dark:true}),dark);                       // explicit dark is the default
 });
@@ -89,11 +89,11 @@ test("the eraser guide and the selection box keep contrast on white without chan
   const o=ink("rect",[[10,10],[110,10],[110,60],[10,60]]);
   const st=state([o],{sel:0,drag:{tool:"erase",trail:[[0,0],[200,200]],hit:new Set([0])}});
   const dark=svg(st,800,699),light=svg(st,800,699,{dark:false});
-  a.ok(dark.includes('stroke="#ffffff"')&&light.includes('stroke="#16111a"')&&!light.includes('stroke="#ffffff"'));
+  a.ok(dark.includes('stroke="#ffffff"')&&light.includes('stroke="#171717"')&&!light.includes('stroke="#ffffff"'));
   a.ok(light.includes('opacity="0.35"'));                                   // the dimming is unchanged
   const strip=s=>s.match(/stroke-width="16" opacity="[^"]+"/)[0];
   a.equal(strip(dark),strip(light));
-  a.ok(svg(state([o],{sel:0}),800,699,{dark:false}).includes("#a8286f"));
+  a.ok(svg(state([o],{sel:0}),800,699,{dark:false}).includes("#363636"));
 });
 test("every stored ink reads on white: strokes ≥3:1, fills keep their stroke visible",()=>{
   for(const [dark,light] of Object.entries(th.canvasInk)){
@@ -106,7 +106,7 @@ test("every stored ink reads on white: strokes ≥3:1, fills keep their stroke v
   a.equal(th.ink("#abcdef",false),"#abcdef");a.equal(th.ink("none",false),"none");a.equal(th.ink("#e6a5cc",true),"#e6a5cc");
 });
 
-test("the painted SVG at rest is byte-identical to 0.4.0 (golden hash)",()=>{
+test("the painted SVG at rest is pinned to the neutral palette (golden hash)",()=>{
   const doc=[
     ink("pen",[[10,10],[40,20],[80,60]]),
     ink("rect",[[30,40],[110,40],[110,90],[30,90]],{ink:"#f7edde",fill:"#69435e",width:6,opacity:.65}),
@@ -115,7 +115,7 @@ test("the painted SVG at rest is byte-identical to 0.4.0 (golden hash)",()=>{
     ink("text",[[20,220]],{text:"Canción ¿qué? ñandú",ink:"#f7edde"}),
   ];
   const hash=crypto.createHash("sha256").update(svg(state(doc,{sel:1}),800,699)).digest("hex").slice(0,16);
-  a.equal(hash,"b2ce6d5740de8cf1");
+  a.equal(hash,"24133ec7a1003d13");
 });
 
 // ---------------------------------------------------------- optional styles --
@@ -202,7 +202,7 @@ test("soft and hatch fills add only their paint; a missing fillStyle keeps the o
 
 test("a styled stroke keeps the selection box and the eraser dimming",()=>{
   const o=ink("pen",[[10,10],[100,10]],{penMode:"fountain"});
-  a.ok(svg(state([o],{sel:0}),800,699).includes("#ffd4ef"));
+  a.ok(svg(state([o],{sel:0}),800,699).includes("#eeeeee"));
   const dim=svg(state([o],{drag:{tool:"erase",trail:[[0,0],[200,200]],hit:new Set([0])}}),800,699);
   a.ok(dim.includes('opacity="0.35"'));
 });

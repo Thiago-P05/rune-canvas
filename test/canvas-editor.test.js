@@ -346,10 +346,10 @@ test("resize: hovering the handle highlights it and sets the resize cursor; leav
     a.equal(h.render().paper.cursor,"move");
     move(h,hx+2,hy-2);
     a.equal(h.render().paper.cursor,"nesw-resize");
-    a.ok(h.board().includes(`fill="#ffd4ef" stroke="#ffd4ef"`),"filled while hovered");
+    a.ok(h.board().includes(`fill="#eeeeee" stroke="#eeeeee"`),"filled while hovered");
     move(h,hx+200,hy+200);
     a.equal(h.render().paper.cursor,"move");
-    a.ok(!h.board().includes(`rx="2" fill="#ffd4ef"`));
+    a.ok(!h.board().includes(`rx="2" fill="#eeeeee"`));
 });
 test("resize without a pointer: +/- keys and the A−/A+ buttons are one undo step each and need the Cursor",()=>{
     const h=host();note(h,"Hola");
@@ -391,7 +391,7 @@ test("Lazo: it encloses several pieces and every one gets a frame plus one count
     a.deepEqual(m.selection(s),[0,1]);a.equal(h.drawingsVersion(),v0,"a selection is not a Store write");
     const board=h.render()&&h.board();
     a.equal(count(board,'stroke-dasharray="4 3"'),2,"one frame per selected piece");
-    a.equal(count(board,'fill="#ffd4ef"'),1,"one counter pill");
+    a.equal(count(board,'fill="#eeeeee"'),1,"one counter pill");
     a.ok(board.includes("<g transform=")&&/rx="8"/.test(board),"pill with the count glyph");
     const k=h.render();
     a.ok(k.__texts.some(t=>/2 piezas seleccionadas/.test(t)));
@@ -584,7 +584,7 @@ test("Pincel: three named brushes whose samples are the real renderer's strokes"
     a.equal(samples.length,3,"one sample per brush");
     const [mono,pluma,plumin]=samples;
     a.ok(mono.includes('fill="none"')&&!mono.includes("<circle"),"mono is the legacy single stroked path");
-    a.ok(pluma.includes("<circle")&&pluma.includes('fill="#e6a5cc"'),"pluma is the filled ribbon with round caps");
+    a.ok(pluma.includes("<circle")&&pluma.includes('fill="#eeeeee"'),"pluma is the filled ribbon with round caps");
     a.ok(plumin.includes("<circle")&&plumin!==pluma,"plumín is its own silhouette");
     // the sample is the same stroke object the painter paints, not a drawing of one
     const sample=require("../plugin/canvas-samples");
@@ -598,7 +598,7 @@ test("Pincel: three named brushes whose samples are the real renderer's strokes"
     h.render()["pick-width-5"].onPress();h.render();
     a.ok(h.samples().length>3,"a new width paints new samples");
     const light=host({dark:false});light.render();
-    a.ok(light.samples()[1].includes('fill="#b4337f"'),"inks map to the light paper like the board does");
+    a.ok(light.samples()[1].includes('fill="#262626"'),"inks map to the light paper like the board does");
 });
 test("Pincel: selector -> drag leaves three visibly different strokes at the same width",()=>{
     const h=host();
@@ -620,7 +620,7 @@ test("Pincel: selector -> drag leaves three visibly different strokes at the sam
     a.ok(p1-p0>2&&p0<1.6&&p1>4,"pluma "+p0+".."+p1);
     a.ok(f1-f0>1.5&&f1>4,"plumín "+f0+".."+f1);          // base width going down, thicker up along the nib axis
     const board=h.board();
-    a.equal(count(board,'stroke="#e6a5cc" stroke-width="3"'),1,"one legacy stroke (mono)");
+    a.equal(count(board,'stroke="#eeeeee" stroke-width="3"'),1,"one legacy stroke (mono)");
     a.equal(count(board,"<circle")-1,4,"two ribbons, two round caps each (the other circle is the grid dot)");
     a.equal(h.st().past.length,3,"one undo per stroke");
 });

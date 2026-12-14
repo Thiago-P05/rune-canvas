@@ -212,9 +212,9 @@ test("the picture is three layers: paper under, photo, then a transparent vector
     a.equal(k.paper.placeholder,"#00000000","the ink surface is transparent");
     a.equal(k["photo-image-1"].onPress,undefined);a.equal(k["photo-image-1"].focusable,undefined,"a photo takes no input");
     const board=h.svgs.filter(s=>s.includes('width="720"')).pop();
-    const paperSvg=h.svgs.filter(s=>s.includes('id="dots"')&&s.includes('fill="#100c10"')).pop();
+    const paperSvg=h.svgs.filter(s=>s.includes('id="dots"')&&s.includes('fill="#000000"')).pop();
     a.ok(paperSvg,"a paper layer was rasterized");
-    a.ok(!board.includes('fill="#100c10"')||board===paperSvg,"the ink layer has no paper of its own");
+    a.ok(!board.includes('fill="#000000"')||board===paperSvg,"the ink layer has no paper of its own");
     // no photos: the single, unchanged layer
     const g=host();const e=g.render();a.equal(e["paper-layer"],undefined);a.ok(e.paper.placeholder!=="#00000000");
 });

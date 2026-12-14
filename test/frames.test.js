@@ -24,9 +24,11 @@ test("keeps the ready frame while the next decodes, coalescing revisions",()=>{
     a.equal(h.created.length,2);
     h.done(2);
     a.equal(f.pick("4",make),2);
-    a.deepEqual(h.released,[1]); // old frame freed only after its replacement is ready
-    a.equal(f.version,"3");
-    a.equal(f.pending,3);
+    a.deepEqual(h.released,[]);  // the live tree can still be painting frame 1
+    h.done(3);a.equal(f.pick("4",make),3);
+    a.deepEqual(h.released,[1]); // once another picture replaces frame 2
+    a.equal(f.version,"4");
+    a.equal(f.pending,null);
 });
 
 test("a coalesced burst keeps the ready frame and paints the final geometry",()=>{
@@ -52,7 +54,9 @@ test("a coalesced burst keeps the ready frame and paints the final geometry",()=
     a.equal(f.pick("9",make),3);   // and the final frame is the one left on screen
     a.equal(f.version,"9");
     a.equal(f.pending,null);
-    a.deepEqual(h.released,[1,2]); // each ready frame freed only after its replacement
+    a.deepEqual(h.released,[1]); // 2 was the previous displayed picture
+    f.reset();
+    a.deepEqual(h.released.sort(),[1,2,3]);
 });
 
 test("reset drops both frames and never serves the previous project",()=>{
@@ -80,7 +84,7 @@ test("a headless synchronous decode shows the new frame in the same render",()=>
     const h=host(true), f=frames(h.images), make=maker(h);
     a.equal(f.pick("1",make),1);
     a.equal(f.pick("2",make),2);
-    a.deepEqual(h.released,[1]);
+    a.deepEqual(h.released,[]);
     a.deepEqual(h.created,[1,2]);
     a.equal(f.version,"2");
     a.equal(f.pending,null);
@@ -95,4 +99,15 @@ test("a refused SVG is remembered and retried only for a new revision",()=>{
     a.equal(calls,1);
     a.equal(f.pick("y",make),null);
     a.equal(calls,2);
+});
+
+test("a synchronous replacement in the same draw does not retire the displayed handle early",()=>{
+    const h=host(), f=frames(h.images), make=maker(h);
+    f.pick("1",make);h.done(1);
+    a.equal(f.pick("1",make),1);
+    a.equal(f.pick("2",make),1);h.done(2);
+    a.equal(f.pick("3",()=>{const id=make();h.done(id);return id;}),3);
+    a.deepEqual(h.released,[2],"only the intermediate, unpublished picture was released");
+    f.reset();
+    a.deepEqual(h.released.sort(),[1,2,3]);
 });
