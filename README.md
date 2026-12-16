@@ -5,16 +5,17 @@ Vista del panel Canvas junto al chat.
 # rune-canvas — Canvas (extensión local de Rune)
 
 Lienzo vectorial junto al chat. Esta carpeta es una **fuente nueva y autocontenida**
-del panel Canvas, separada de Arquitectura. La fuente es **0.8.3**. El fondo oscuro es negro y la interfaz usa grises neutros. El panel conserva la imagen anterior debajo de la nueva durante el repintado de cuadros opacos.
+del panel Canvas, separada de Arquitectura. La fuente es **0.8.4**. El fondo oscuro es negro y la interfaz usa grises neutros. El panel conserva la imagen anterior debajo de la nueva durante el repintado de cuadros opacos.
 
 ## Manifiesto
 
 ```toml
 id = "rune-canvas"
 name = "Canvas"
-version = "0.8.3"
+version = "0.8.4"
 contract = "1.14"
 entry = "init.js"
+capabilities = ["workspace-write", "clipboard-read"]
 stores: drawings, architectures, canvasLocks (session)
 ```
 
@@ -26,6 +27,19 @@ stores: drawings, architectures, canvasLocks (session)
   nada de la lista antigua.
 - `architectureLocks` sale del manifiesto: los datos que el host ya tenga bajo ese
   nombre pertenecen al namespace viejo y no se eliminan desde acá.
+
+## Gestos en OpenCode Dev (0.8.4)
+
+- **Paneo** (rueda/trackpad, Mano o botón medio): muestra el último bitmap decodificado desplazado
+  (`canvas-preview` en tableros simples; `ink-preview` como capa de tinta en tableros con fotos)
+  sin volver a rasterizar SVG por evento. Al soltar o tras 120 ms sin input pide un frame completo
+  en la cámara final; mientras tanto el hit-test y la edición usan la cámara viva.
+- **Zoom (+/− y restablecer)** y **arrastre de piezas/trazos**: usan un ráster transitorio acotado
+  (~80 000 px lógicos, escala 0.25–0.65) con `viewBox`, y al asentarse restauran el frame completo.
+  Con fotos, el ráster de puntos del papel conserva su tamaño durante el burst para evitar el
+  parpadeo del host; al terminar sigue visible hasta que decodifica el papel del zoom nuevo.
+- Cualquier gesto que quede pendiente al perder foco o cambiar de tablero se invalida y vuelve a
+  full; el host sin timers (`task.delay`) pide el frame completo de inmediato.
 
 ## Producción (`plugin/`)
 

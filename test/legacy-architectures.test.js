@@ -127,7 +127,8 @@ test("the Canvas manifest keeps its id for drawings/locks, keeps the legacy stor
     const toml = fs.readFileSync(path.join(__dirname, "../plugin/plugin.toml"), "utf8");
     a.match(toml, /id = "rune-canvas"/);
     a.match(toml, /name = "Canvas"/);
-    a.match(toml, /version = "0\.8\.3"/);
+    a.match(toml, /version = "0\.8\.4"/);
+    a.match(toml, /capabilities = \["workspace-write", "clipboard-read"\]/);
     a.match(toml, /contract = "1\.14"/);
     a.match(toml, /entry = "init\.js"/);
     a.match(toml, /name = "drawings"/);

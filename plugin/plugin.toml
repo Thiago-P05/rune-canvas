@@ -1,8 +1,9 @@
 id = "rune-canvas"
 name = "Canvas"
-version = "0.8.3"
+version = "0.8.4"
 contract = "1.14"
 entry = "init.js"
+capabilities = ["workspace-write", "clipboard-read"]
 description = "Un lienzo vectorial junto al chat."
 
 [[stores]]

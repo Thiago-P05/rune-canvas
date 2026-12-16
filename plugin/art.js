@@ -306,6 +306,9 @@ function sample(o,w,h,dark) {
 // in the document, "full" is byte-identical to the call that has no layer at all.
 function svg(s,w,h,opts) {
     const dark=!(opts&&opts.dark===false), P=theme.pick(theme.canvas,dark);
+    // Optional raster scale for transient gesture frames: the same viewport and document are
+    // scaled through the viewBox, so the picture keeps its geometry with fewer decoded pixels.
+    const raster=opts&&Number.isFinite(opts.scale)?Math.max(.1,Math.min(1,opts.scale)):1;
     const layer=opts&&opts.layer==="ink"?"ink":opts&&opts.layer==="paper"?"paper":"full";
     const g=s.drag, items=s.doc.slice();
     const skip=opts&&Number.isInteger(opts.skip)?opts.skip:-1;
@@ -378,7 +381,9 @@ function svg(s,w,h,opts) {
     // The transparent ink layer keeps the selection frame and the eraser guide on top of the
     // photo, so the caller can stack paper, photo and ink without losing what is selected.
     const inkBand=layer==="paper"?"":`<g transform="translate(${s.x} ${s.y}) scale(${s.zoom})">${photos}${body}${selected}${lassoMark(g,s.zoom,P)}</g>${guide(g,dark)}`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${defs}${paperBand}${inkBand}</svg>`;
+    const ow=Math.max(1,Math.round(w*raster)),oh=Math.max(1,Math.round(h*raster));
+    const viewAttr=raster===1?"":` viewBox="0 0 ${w} ${h}"`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${ow}" height="${oh}"${viewAttr}>${defs}${paperBand}${inkBand}</svg>`;
 }
 // The dot grid is periodic in screen space with this exact step (art.js and the cached paper
 // layer must agree): 24 pt at 100 %, doubled until it is at least 15 px.

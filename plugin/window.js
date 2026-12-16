@@ -97,6 +97,15 @@ module.exports=function create(ctx,options={}){
     const scheme=theme.watch(ctx,()=>signal.Fire()), glyphs=createIcons(images), samples=createSamples(images);
     const refresh=()=>signal.Fire();
     let active=null, s, expanded=null, rev=0, stamp, dark=true, wasLocked=false, savedTool="pen", moreOpen=false;
+    // Last decoded bitmap and the camera it was drawn at. Pans shift this bitmap without decoding
+    // SVG; drawing/moving pieces and zoom bursts use bounded fast frames and restore full detail
+    // once idle.
+    let baked=null, pendingBake=null;
+    const CAM_HOLD=.12;
+    // Bounded logical pixel budget for a transient drag frame; at rest the full panel is drawn.
+    const FAST_AREA=80000, FAST_MIN=.25, FAST_MAX=.65;
+    const fastScaleFor=(w,h)=>Math.max(FAST_MIN,Math.min(FAST_MAX,Math.sqrt(FAST_AREA/Math.max(1,w*h))));
+    let camTimer=false, camSeq=0, camGen=0, zoomBurst=false, frozenZoom=null, paperShown=null;
     // A held middle button is a temporary Mano: it pans the view without touching the active
     // tool, the document, the selection or the undo history. It lives outside the model's
     // `drag` so a left-button transaction is never cancelled or committed by it.
@@ -113,13 +122,48 @@ module.exports=function create(ctx,options={}){
     function paperRaster(w,h,zoom){const step=paperStep(zoom);return {step,W:Math.ceil(w+step),H:Math.ceil(h+step)};}
     function paperFor(layered,w,h,identity,dark){
         if(!layered)return null;
-        const g=paperRaster(w,h,s.zoom);
-        const key=[identity,w,h,s.zoom,dark?"d":"l"].join("|");
-        const image=framePaper.pick(key,()=>images.FromSvg(paperSvg(g.W,g.H,{zoom:s.zoom,dark})));
-        if(image===null||image===undefined||framePaper.version!==key)return null;
+        // During a zoom burst keep the last settled dot raster: its size stays fixed, so the host
+        // never fades the paper layer out while the ink surface paints the new zoom. After the
+        // burst the previous raster stays as a backing layer until the new zoom's paper decodes.
+        const wanted=zoomBurst&&frozenZoom!==null?frozenZoom:s.zoom;
+        const keyFor=z=>[identity,w,h,z,dark?"d":"l"].join("|");
+        let pz=wanted,g=paperRaster(w,h,pz),key=keyFor(pz);
+        const image=framePaper.pick(key,()=>images.FromSvg(paperSvg(g.W,g.H,{zoom:pz,dark})));
+        if(image===null||image===undefined)return null;
+        if(framePaper.version===key){
+            paperShown={key,zoom:pz,identity,w,h,dark};
+        }else if(paperShown&&paperShown.key===framePaper.version&&paperShown.identity===identity&&
+                 paperShown.w===w&&paperShown.h===h&&paperShown.dark===dark){
+            pz=paperShown.zoom;g=paperRaster(w,h,pz);
+        }else return null;
         const px=((s.x%g.step)+g.step)%g.step, py=((s.y%g.step)+g.step)%g.step;
         return {image,w:g.W,h:g.H,left:px-g.step,top:py-g.step};
     }
+    // Some hosts do not render again when a pending SVG lands (only Images.State is exposed);
+    // while a frame is pending, re-render on a bounded schedule until it promotes. Each new
+    // revision restarts the budget, and reset/close invalidates outstanding waiters.
+    const SETTLE_WAITS=[.03,.03,.05,.08,.12,.2,.2,.3,.3,.5,.5,1,1,1,1,2];
+    let settleStep=0,settleGen=0,settling=false,settleRev="";
+    const framePending=()=>frame.pending!==null&&frame.pending!==undefined;
+    function settleLater(){
+        if(settling||settleStep>=SETTLE_WAITS.length)return;
+        const wait=SETTLE_WAITS[settleStep++],gen=settleGen;
+        const t=typeof task!=="undefined"?task:null;
+        if(t&&typeof t.spawn==="function"&&typeof t.wait==="function"){
+            settling=true;
+            t.spawn(async()=>{
+                try{await t.wait(wait);}catch(_){}
+                if(gen!==settleGen)return;
+                settling=false;refresh();
+            });
+        }
+    }
+    function settleRearm(){
+        if(settling&&settleStep>=4){settleGen++;settling=false;}
+        settleStep=0;
+        if(framePending())settleLater();
+    }
+    function settleStop(){settleGen++;settling=false;settleStep=0;settleRev="";}
     // ------------------------------------------------------------------ images --
     // Host services are optional: a missing one only disables its flow (see canvas-images.js).
     let Wk=null, Sys=null;
@@ -160,9 +204,56 @@ module.exports=function create(ctx,options={}){
     const editorOf=e=>e&&e.kind==="sticky"?noteEd:textEd;
     // Losing the window's focus drops a sweep in progress: it must never confirm afterwards.
     if(ctx.FocusChanged&&ctx.FocusChanged.Connect)ctx.FocusChanged.Connect(focused=>{
-        if(!focused){pan=null;middleDown=false;if(s&&s.drag&&s.drag.tool==="erase"){m.cancel(s);dirty();}}
+        if(!focused){
+          const wasPan=!!pan||middleDown;
+          pan=null;middleDown=false;
+          const g=s&&s.drag;
+          if(g&&g.tool==="erase"){m.cancel(s);dirty();}
+          else if(g&&g.tool==="hand"){m.cancel(s);endCamera();}
+          else if(wasPan||zoomBurst)endCamera();
+        }
     });
     function dirty(){rev++;refresh();}
+    const canTime=()=>{const t=typeof task!=="undefined"?task:null;return !!(t&&typeof t.delay==="function");};
+    const camDirty=()=>!!baked&&(baked.x!==s.x||baked.y!==s.y||baked.z!==s.zoom);
+    // Wheel/trackpad bursts have no release: one timer is re-armed after the last input and then
+    // asks for the full frame. Pointer pans finish explicitly on release.
+    function armCamera(){
+      if(camTimer)return;
+      if(!canTime()){if(camDirty())dirty();return;}
+      const gen=camGen, token=camSeq;
+      camTimer=true;
+      task.delay(CAM_HOLD,()=>{
+        if(gen!==camGen)return;
+        if(token!==camSeq){camTimer=false;armCamera();return;}
+        camTimer=false;
+        if(pan||(s&&s.drag&&s.drag.tool==="hand")){
+          // A pointer gesture caught the burst before it settled: drop the burst now so its
+          // release cannot leave a low-resolution frame on screen.
+          if(zoomBurst){zoomBurst=false;frozenZoom=null;dirty();}
+          return;
+        }
+        if(zoomBurst){zoomBurst=false;frozenZoom=null;dirty();return;}
+        if(camDirty())dirty();else refresh();
+      });
+    }
+    function cameraMoved(){
+      camSeq++;
+      if(!canTime()){if(camDirty())dirty();else refresh();return;}
+      refresh();armCamera();
+    }
+    function endCamera(){
+      camGen++;camTimer=false;zoomBurst=false;frozenZoom=null;
+      if(camDirty()||frame.pending!=null)dirty();else refresh();
+    }
+    // Zoom buttons: a bounded fast frame keeps the percentage responsive while clicks arrive;
+    // one timer after the last click asks for the full raster and resets the burst.
+    function zoomMoved(){
+      camSeq++;
+      if(!canTime()){zoomBurst=false;frozenZoom=null;dirty();return;}
+      if(!zoomBurst)frozenZoom=paperShown&&paperShown.key===framePaper.version?paperShown.zoom:(baked&&baked.z!==undefined?baked.z:s.zoom);
+      zoomBurst=true;dirty();armCamera();
+    }
     // Best-effort: after an explicit canvas action, put the keyboard back on the paper so the
     // next Ctrl/Cmd+V stays in the Canvas. A host without Layout.Focus, a hidden/closed panel or
     // a locked board is ignored. Never call this from a render, a paper press, a picker/clipboard
@@ -589,7 +680,7 @@ module.exports=function create(ctx,options={}){
     if(!registered) throw new Error("canvas_draw: the host did not register the MCP tool");
     ctx.AddCommand({id:"open",title:"Abrir Canvas",slash:{name:"canvas"},run:()=>layout.OpenPanel("main")});
     ctx.AddPanel({id:"main",title:"Canvas",icon:"canvas",launcher:true,width:440,
-        onClose:()=>{panel.open=false;panel.state="closed";panelEpoch++;panelWasOpen=false;frame.reset();framePaper.reset();glyphs.release();samples.release();moreOpen=false;active=null;pan=null;middleDown=false;dbl=null;handleHot=false;dropEdit();if(s)m.cancel(s);
+        onClose:()=>{panel.open=false;panel.state="closed";panelEpoch++;panelWasOpen=false;settleStop();camGen++;camTimer=false;zoomBurst=false;frozenZoom=null;paperShown=null;baked=null;pendingBake=null;frame.reset();framePaper.reset();glyphs.release();samples.release();moreOpen=false;active=null;pan=null;middleDown=false;dbl=null;handleHot=false;dropEdit();if(s)m.cancel(s);
             // Closing releases every handle and drops what was in flight; a pasted capture dies here,
             // a project file comes back by path when the panel reopens.
             channel.releaseAll();placing=null;note=null;missing.clear();loadingIds.clear();polling.clear();if(s)s.assets.clear();},
@@ -604,6 +695,7 @@ module.exports=function create(ctx,options={}){
                 // Another board or server: its draft, double-click and handle state die with the
                 // old one and nothing is written to either board.
                 dropEdit(); dbl=null; handleHot=false;
+                settleStop();camGen++;camTimer=false;camSeq++;zoomBurst=false;frozenZoom=null;paperShown=null;baked=null;pendingBake=null;
                 frame.reset(); framePaper.reset(); s=m.state(id?store.Get(id):[]); active=identity; clearEditors(); pan=null; middleDown=false;
                 // A different board starts from its own state: do not carry the previous board's
                 // lock transition or tool into it. Its pictures go with it: every handle of
@@ -642,9 +734,24 @@ module.exports=function create(ctx,options={}){
             // With photos on the board the picture is three layers (paper, photos, transparent ink);
             // with none it is the single unchanged layer, byte for byte what it always was.
             const layered=m.image.placements(s).length>0;
-            const version=[identity,w,h,rev,dark?"d":"l",skip,handleState||"-",layered?"L":"F"].join("|");
+            // Drawing/moving a piece uses a small transient raster (the same picture scaled via
+            // the viewBox) and returns to full detail when the gesture ends. Camera gestures keep
+            // the previous full frame transformed (see previewing below).
+            const fastGesture=(!!s.drag&&s.drag.tool!=="hand")||zoomBurst;
+            const fastScale=fastGesture?fastScaleFor(w,h):1;
+            const drawOpts=fastGesture?{scale:fastScale}:{};
+            const version=[identity,w,h,rev,dark?"d":"l",skip,handleState||"-",layered?"L":"F",fastGesture?"G":"D"].join("|");
             // Reading State inside pick() subscribes this render to the pending decode.
-            const image=frame.pick(version,()=>images.FromSvg(svg(s,w,h,layered?{dark,skip,handle:handleState,layer:"ink"}:{dark,skip,handle:handleState})));
+            const image=frame.pick(version,()=>{
+                // pick() promotes the previous pending frame before calling make() for the next
+                // one: keep that promoted frame's camera before pendingBake is overwritten.
+                if(pendingBake&&frame.version===pendingBake.version&&frame.image!=null)baked=pendingBake;
+                pendingBake={version,x:s.x,y:s.y,z:s.zoom,w,h,layered};
+                return images.FromSvg(svg(s,w,h,layered?{dark,skip,handle:handleState,layer:"ink",...drawOpts}:{dark,skip,handle:handleState,...drawOpts}));
+            });
+            if(pendingBake&&frame.version===pendingBake.version&&frame.image!=null)baked=pendingBake;
+            if(settleRev!==version){settleRev=version;settleRearm();}
+            if(framePending())settleLater();else settleStep=0;
             const pl=paperFor(layered,w,h,identity,dark);
             if(edit&&!edit.armed)pumpFocus(edit);
             const fn=f=>view.Handler(e=>{if(active===identity) f(e);});
@@ -684,8 +791,20 @@ module.exports=function create(ctx,options={}){
             // Rune may show the placeholder for a newly loaded texture on its first paint.
             // Only opaque, single-layer boards can safely cover a previous picture.
             const fallback=!layered && frame.previous!=null;
-            const surface=ui.surface({key:"paper",w,h,image,fit:"fill",focusable:true,
-                label:"Lienzo. Arrastrá para dibujar; el borrador barre al arrastrar; Suprimir borra la selección. V cursor, H mano, L lazo, P lápiz, M marcador, E borrador, T texto, N nota.",placeholder:layered||fallback?ui.hex("#00000000"):paper,
+            // During camera motion show the last decoded frame transformed to the live camera.
+            // Layered boards keep their cached paper/photos and transform only the ink layer;
+            // their paper raster is tied to zoom, so a layered zoom waits for the settled frame.
+            // Pure translation (pan) keeps the bitmap's width and height so the host draws it
+            // instantly with a shifted pin. Zoom bursts use bounded fast frames instead: changing
+            // an image's size makes the host crossfade it and momentarily dim the board.
+            const previewing=!!baked&&baked.version===frame.version&&image!=null&&baked.w===w&&baked.h===h&&
+                baked.z===s.zoom&&(baked.x!==s.x||baked.y!==s.y)&&(!layered||baked.layered);
+            let previewNode=null;
+            if(previewing){
+                previewNode=ui.image({key:layered?"ink-preview":"canvas-preview",image,w,h,fit:"fill",pin:{left:s.x-baked.x,top:s.y-baked.y}});
+            }
+            const surface=ui.surface({key:"paper",w,h,...(previewing?{}:{image}),fit:"fill",focusable:true,
+                label:"Lienzo. Arrastrá para dibujar; el borrador barre al arrastrar; Suprimir borra la selección. V cursor, H mano, L lazo, P lápiz, M marcador, E borrador, T texto, N nota.",placeholder:previewing||layered||fallback?ui.hex("#00000000"):paper,
                 cursor:pan?"grabbing":s.drag&&s.drag.tool==="resize"||handleHot?"nesw-resize":s.tool==="hand"?"grab":s.tool==="select"?"move":s.tool==="text"?"text":"crosshair",
                 onPointerDown:fn(e=>{
                     // A held middle button is a temporary Mano. It never starts a model gesture,
@@ -718,12 +837,13 @@ module.exports=function create(ctx,options={}){
                     }
                 }),
                 onPointerMove:fn(e=>{
-                    if(pan){s.x=pan.px+(e.x-pan.x);s.y=pan.py+(e.y-pan.y);dirty();return;}
+                    if(pan){s.x=pan.px+(e.x-pan.x);s.y=pan.py+(e.y-pan.y);cameraMoved();return;}
                     if(middleDown)return;   // a middle press never feeds a left-button gesture
                     if(lockedNow()&&s.drag&&s.drag.tool!=="hand"){m.cancel(s);dirty();return;}
                     if(s.drag){
                         if(s.drag.tool==="resize")moveResize(e); else m.move(s,e.x,e.y);
-                        dirty();return;
+                        if(s.drag.tool==="hand")cameraMoved(); else dirty();
+                        return;
                     }
                     // Hover over the note's handle: a brighter handle and a resize cursor, painted
                     // only when the state changes.
@@ -731,7 +851,11 @@ module.exports=function create(ctx,options={}){
                     if(hot!==handleHot){handleHot=hot;dirty();}
                 }),
                 onPointerUp:fn(e=>{
-                    if(e.button==="middle"||(middleDown&&(!e.button||e.button==="none"))){middleDown=false;pan=null;return;}
+                    if(e.button==="middle"||(middleDown&&(!e.button||e.button==="none"))){
+                        const moved=!!pan; middleDown=false; pan=null;
+                        if(moved)endCamera();
+                        return;
+                    }
                     if(pan||middleDown)return;
                     const g=s.drag; if(!g)return;
                     if(lockedNow()&&g.tool!=="hand"){m.cancel(s);dirty();return;}
@@ -747,6 +871,7 @@ module.exports=function create(ctx,options={}){
                            g.session!==panel.sessionId){m.cancel(s);dirty();return;}
                         if(!reconcile()){dirty();return;}
                     }
+                    if(g.tool==="hand"){zoomBurst=false;frozenZoom=null;}
                     update(m.finish(s,e.x,e.y));
                 }),
                 onScroll:fn(e=>{
@@ -756,7 +881,7 @@ module.exports=function create(ctx,options={}){
                     // A screen-space guide must not bridge two camera frames: drop the sweep
                     // before the pan lands.
                     if(s.drag&&s.drag.tool==="erase")m.cancel(s);
-                    s.x-=e.dx;s.y-=e.dy;dirty();
+                    s.x-=e.dx;s.y-=e.dy;cameraMoved();
                 }),
                 onKeyDown:fn(onKey)
             });
@@ -769,7 +894,7 @@ module.exports=function create(ctx,options={}){
             const ink=ui.hex(C.ink), muted=ui.hex(C.muted);
             const panelStyle={gap:2,pad:4,radius:10,border:ui.hex(C.rim),fill:ui.hex(C.card),align:"center"};
             const stopSweep=()=>{if(s.drag&&s.drag.tool==="erase")m.cancel(s);};
-            const zoom=f=>{stopSweep();m.scale(s,f,w/2,h/2);dirty();focusCanvas();};
+            const zoom=f=>{stopSweep();m.scale(s,f,w/2,h/2);zoomMoved();focusCanvas();};
             // A lock can land between this render and a click. Gate before the model call itself:
             // m.history()/m.remove() mutate s.doc and s.past before update() could refuse them.
             const lockedAction=action=>()=>{ if(lockedNow())return; action(); };
@@ -823,7 +948,7 @@ module.exports=function create(ctx,options={}){
             const lockBtn=lock&&lock.available()?ib("lock",locked?"lock":"unlock",locked?"Edición bloqueada: solo lectura. Tocá para desbloquear":"Bloquear edición (solo lectura)",
                 ()=>{m.cancel(s);dropEdit();lock.toggle(!locked);dirty();},{on:locked,exact:true}):null;
             const pct=ui.button({key:"zoom-reset",text:Math.round(s.zoom*100)+"%",label:"Restablecer vista al 100 %",help:"Restablecer vista al 100 %",
-                size:"small",w:unit<28?40:46,variant:"ghost",onPress:fn(()=>{stopSweep();s.zoom=1;s.x=0;s.y=0;dirty();focusCanvas();})});
+                size:"small",w:unit<28?40:46,variant:"ghost",onPress:fn(()=>{stopSweep();s.zoom=1;s.x=0;s.y=0;zoomMoved();focusCanvas();})});
             const history=[ib("undo","undo","Deshacer (Ctrl+Z)",lockedAction(undo),{disabled:locked||!s.past.length}),
                 ib("redo","redo","Rehacer (Ctrl+Mayús+Z)",lockedAction(redo),{disabled:locked||!s.future.length})];
             const eraseSel=ib("delete","trash",selected.length>1?"Eliminar "+selected.length+" seleccionados (Supr)":"Eliminar selección (Supr)",
@@ -1048,7 +1173,7 @@ module.exports=function create(ctx,options={}){
             // once, shortly after (icons.js re-checks every use and re-requests a failed one).
             if(glyphs.fresh())later(refresh,RECHECK_S);
             return ui.box({w,h,fill:paper,clip:true},[...base,
-                ...(fallback?[ui.image({key:"paper-frame",image:frame.previous,w,h,fit:"fill",pin:{left:0,top:0}})]:[]),surface,
+                ...(previewing?[previewNode]:fallback?[ui.image({key:"paper-frame",image:frame.previous,w,h,fit:"fill",pin:{left:0,top:0}})]:[]),surface,
                 ui.col({...panelStyle,key:"style",gap:6,pad:8,align:"stretch",pin:{top:8,right:8},maxW:Math.min(218,w-16)},inspector),
                 ...overlay,bar]);
         }});
