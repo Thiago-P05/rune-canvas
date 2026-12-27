@@ -1,3 +1,4 @@
+const {flatten,ops,memo}=require("./native");
 // Canvas UI for images: the Imagen button, the native picker, Ctrl+V on the surface, the layered
 // composition (paper, photos, transparent ink), Store policy, reconciliation, release, rehydration,
 // lock and board isolation. The window is rendered with a ui stub that keeps the tree; every host
@@ -18,7 +19,7 @@ Module._load=function(request){
     return load.apply(this,arguments);
 };
 const create=require("../plugin/window");
-Module._load=load;
+require("../plugin/ink"); Module._load=load;
 const m=require("../plugin/model");
 
 const PNG=()=>new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3,4,5,6,7,8]);
@@ -65,9 +66,9 @@ function host(opts={}){
     if(!opts.noClipboard)services.System=System;
     const editors=[];
     const ctx={GetService:n=>services[n],CreateSignal:()=>({Fire(){}}),CreateEditor:()=>{const e=editor();editors.push(e);return e;},
-        AddMcpTool:()=>({}),AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {};}}};
+        AddMcpTool:()=>({}),AddMenuItem(){},AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {};}}};
     const api=create(ctx,{locked:()=>!!locks.get("ui"),onToggleLock(){locks.set("ui",!locks.get("ui"));}});
-    const view={Handler:f=>f};
+    const view={Memo:memo(),Handler:f=>f};
     let size={width:opts.width||720,height:opts.height||700,sessionId:opts.sessionId||"s",directory:opts.directory||"/a"};
     function render(){
         const tree=panel.render(view,size),keys={},texts=[],order=[];
@@ -211,12 +212,8 @@ test("the picture is three layers: paper under, photo, then a transparent vector
     a.ok(ip>=0&&ph>ip&&su>ph,"paper-layer < photo < surface: "+order.slice(0,6).join(","));
     a.equal(k.paper.placeholder,"#00000000","the ink surface is transparent");
     a.equal(k["photo-image-1"].onPress,undefined);a.equal(k["photo-image-1"].focusable,undefined,"a photo takes no input");
-    const board=h.svgs.filter(s=>s.includes('width="720"')).pop();
-    const paperSvg=h.svgs.filter(s=>s.includes('id="dots"')&&s.includes('fill="#000000"')).pop();
-    a.ok(paperSvg,"a paper layer was rasterized");
-    a.ok(!board.includes('fill="#000000"')||board===paperSvg,"the ink layer has no paper of its own");
-    // no photos: the single, unchanged layer
-    const g=host();const e=g.render();a.equal(e["paper-layer"],undefined);a.ok(e.paper.placeholder!=="#00000000");
+    a.ok(!h.svgs.some(s=>s.includes('id="dots"')));
+    const e=host().render();a.ok(e["paper-layer"]);a.equal(e.paper.image,undefined);
 });
 test("pan, zoom and cropping are respected: the same world->screen the vector layer uses, nothing tiled",async()=>{
     const h=host();await importFile(h);

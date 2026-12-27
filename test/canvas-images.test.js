@@ -559,7 +559,7 @@ test("readBytes outside the workspace, stat failures and picker failures are han
 });
 
 test("the module has no logging, process, shell, timer or network path", () => {
-    const source = fs.readFileSync(path.join(__dirname, "..", "plugin", "canvas-images.js"), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "..","plugin", "canvas-images.js"), "utf8");
     assert.equal(/\bconsole\s*\./.test(source), false);
     assert.equal(/\brequire\s*\(/.test(source), false);
     assert.equal(/\bsetTimeout\s*\(|\bsetInterval\s*\(/.test(source), false);

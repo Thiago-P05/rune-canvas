@@ -1,3 +1,4 @@
+const {flatten,ops,memo}=require("./native");
 // UI contract of the Canvas tools added on top of the model: the in-place editor for Texto and
 // Nota adhesiva, the resize handle, the Lazo, the Marcador and the brush selector. The window is
 // rendered exactly as the host would (a ui stub that keeps the tree) with editors that model the
@@ -8,7 +9,7 @@ const timers=[];
 // The host's task library: defer runs now, delay waits for the test to flush it.
 global.task={defer:f=>{f();return {};},delay:(sec,f)=>{timers.push({sec,f});return {};}};
 const flush=()=>{while(timers.length)timers.shift().f();};
-const ui=new Proxy({}, {get:(_,k)=>k==="hex"?(c=>c):((p,children)=>({p,children:Array.isArray(children)?children:[]}))});
+const ui=new Proxy({}, {get:(_,k)=>k==="hex"?(c=>c):((p,children)=>({p,style:children,children:Array.isArray(children)?children:[]}))});
 const plugin={defineWindow:()=>({})};
 const load=Module._load;
 Module._load=function(request){
@@ -17,7 +18,7 @@ Module._load=function(request){
     return load.apply(this,arguments);
 };
 const create=require("../plugin/window");
-Module._load=load;
+require("../plugin/ink"); Module._load=load;
 const m=require("../plugin/model"), art=require("../plugin/art"), T=require("../plugin/text");
 const S=require("../plugin/canvas-style");
 
@@ -62,9 +63,9 @@ function host(opts={}){
     };
     const ctx={GetService:n=>services[n],CreateSignal:()=>({Fire(){}}),
         CreateEditor:()=>{const ed=editor();editors.push(ed);return ed;},
-        AddMcpTool:()=>({}),AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {};}}};
+        AddMcpTool:()=>({}),AddMenuItem(){},AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {};}}};
     const api=create(ctx,opts.production?undefined:{locked:()=>!!locks.get("ui"),onToggleLock(){locks.set("ui",!locks.get("ui"));}});
-    const view={Handler:f=>f};
+    const view={Memo:memo(),Handler:f=>f};
     let size={width:opts.width||720,height:opts.height||700,sessionId:opts.sessionId||"s",directory:opts.directory||"/a"};
     function render(){
         const tree=panel.render(view,size),keys={},texts=[];
@@ -78,8 +79,8 @@ function host(opts={}){
         drawingsVersion:()=>version,
         setSize(v){size={...size,...v};},
         setVisible(v){visible=v;},
-        board:()=>svgs.filter(s=>s.includes('id="dots"')).pop(),
-        samples:()=>svgs.filter(s=>s.includes('width="54" height="22"')),
+        board:()=>render().__tree.children.slice(0,render().__tree.children.findIndex(n=>n.p?.key==="paper")).flatMap(ops),
+        samples:()=>flatten(render().__tree).filter(n=>n.p?.shapes&&n.p.w===54).map(n=>n.p.shapes),
         st:()=>{if(!api.state())render();return api.state();},
         close(){panel.onClose();}};
 }
@@ -296,11 +297,11 @@ test("Cursor: a selected note shows its handle at the top-right corner and nothi
     const h=host();note(h,"Hola");
     pick(h,"select");press(h,310,196);release(h,310,196);
     const board=h.render()&&h.board(), [,t,r]=frameOf(h.st().doc[0]), ff=v=>Math.round(v*1000)/1000;
-    a.ok(board.includes(`<rect x="${ff(r+4-5)}" y="${ff(t-4-5)}" width="10" height="10"`),"handle square centred on the padded corner");
+    a.deepEqual(board.find(o=>o.radius===2).rect.map(ff),[ff(r-1),ff(t-9),10,10]);
     // not for a non-note selection, nor with another tool
     const g=host();seed(g,[rect(100,100,60,40)]);pick(g,"select");press(g,130,100);release(g,130,100);
-    a.equal(g.st().sel,0);g.render();a.ok(!g.board().includes('width="10" height="10"'),"a shape has no resize handle");
-    pick(h,"pen");h.render();a.ok(!h.board().includes('width="10" height="10"'),"hidden outside the Cursor");
+    a.equal(g.st().sel,0);a.ok(!g.board().some(o=>o.radius===2));
+    pick(h,"pen");a.ok(!h.board().some(o=>o.radius===2));
 });
 test("resize: dragging the handle previews, keeps the bottom-left anchor and commits one undo",()=>{
     const h=host();note(h,"Hola");
@@ -312,7 +313,7 @@ test("resize: dragging the handle previews, keeps the bottom-left anchor and com
     move(h,hx,hy-16);move(h,hx+2,hy-16);
     a.equal(s.drag.size,29);a.equal(T.size(s.drag.preview),29);
     a.equal(s.doc[0],o0,"the preview never touches the document");a.equal(h.drawingsVersion(),v0);
-    const board=h.board();a.ok(board.includes("scale("+(29/2048*1)),"the preview is what the board paints"||board);
+    a.ok(flatten(h.render().__tree).some(n=>n.p==="Hola"&&n.style.size===29));
     release(h,hx+2,hy-16);
     a.equal(s.drag,null);a.equal(s.doc[0].fontSize,29);a.equal(s.past.length,past+1);a.equal(h.drawingsVersion(),v0+1);
     const next=m.text.anchor(s.doc[0]);
@@ -346,10 +347,10 @@ test("resize: hovering the handle highlights it and sets the resize cursor; leav
     a.equal(h.render().paper.cursor,"move");
     move(h,hx+2,hy-2);
     a.equal(h.render().paper.cursor,"nesw-resize");
-    a.ok(h.board().includes(`fill="#eeeeee" stroke="#eeeeee"`),"filled while hovered");
+    a.ok(h.board().some(o=>o.radius===2&&o.fill==="#eeeeee"));
     move(h,hx+200,hy+200);
     a.equal(h.render().paper.cursor,"move");
-    a.ok(!h.board().includes(`rx="2" fill="#eeeeee"`));
+    a.ok(!h.board().some(o=>o.radius===2&&o.fill==="#eeeeee"));
 });
 test("resize without a pointer: +/- keys and the A−/A+ buttons are one undo step each and need the Cursor",()=>{
     const h=host();note(h,"Hola");
@@ -377,9 +378,9 @@ test("Lazo: the loop is visible while it is drawn and nothing is written",()=>{
     const past=h.st().past.length, v0=h.drawingsVersion();
     pick(h,"lasso");press(h,80,80);move(h,300,80);move(h,300,170);
     const board=h.board();
-    a.ok(board.includes('fill-opacity=".1"')&&board.includes('stroke-dasharray="5 4"'),"the path and its interior");
+    a.ok(board.some(o=>o.kind==="polygon"&&o.fill.endsWith("1a"))&&board.some(o=>o.dash?.join()==="5,4"));
     a.equal(h.render().paper.cursor,"crosshair");
-    key(h,"Escape");a.equal(h.st().drag,null);a.ok(!h.board().includes('fill-opacity=".1"'),"Escape drops the loop");
+    key(h,"Escape");a.equal(h.st().drag,null);a.ok(!h.board().some(o=>o.kind==="polygon"));
     release(h,300,170);
     a.equal(h.st().past.length,past);a.equal(h.drawingsVersion(),v0);a.equal(h.st().sel,-1);
 });
@@ -390,9 +391,9 @@ test("Lazo: it encloses several pieces and every one gets a frame plus one count
     const s=h.st();
     a.deepEqual(m.selection(s),[0,1]);a.equal(h.drawingsVersion(),v0,"a selection is not a Store write");
     const board=h.render()&&h.board();
-    a.equal(count(board,'stroke-dasharray="4 3"'),2,"one frame per selected piece");
-    a.equal(count(board,'fill="#eeeeee"'),1,"one counter pill");
-    a.ok(board.includes("<g transform=")&&/rx="8"/.test(board),"pill with the count glyph");
+    a.equal(board.filter(o=>o.dash?.join()==="4,3").length,2);
+    a.equal(board.filter(o=>o.radius===7&&o.fill==="#eeeeee").length,1);
+    a.ok(h.render().__texts.includes("2"));
     const k=h.render();
     a.ok(k.__texts.some(t=>/2 piezas seleccionadas/.test(t)));
     a.match(k.delete.label,/Eliminar 2 seleccionados/);
@@ -489,7 +490,7 @@ test("Marcador: its own defaults and controls, separate from the pencil's",()=>{
     a.equal(h.st().doc[2].type,"pen");a.equal(h.st().doc[2].width,3);a.equal(h.st().doc[2].opacity,1);
     // the painted marker is one wide translucent path
     const board=h.board();
-    a.ok(board.includes('stroke-width="12" opacity="0.45"')&&board.includes('stroke-width="20" opacity="0.85"'));
+    a.ok(board.some(o=>o.width===12&&o.color.endsWith("73"))&&board.some(o=>o.width===20&&o.color.endsWith("d9")));
 });
 test("Marcador: a selected marker restyles its own width and intensity as one undo each",()=>{
     const h=host();pick(h,"marker");stroke(h,[[100,100],[160,120],[220,100],[280,130]]);
@@ -554,10 +555,10 @@ test("Nota adhesiva: Escape and an empty note write nothing; the Cursor re-edits
     a.deepEqual(h.api.editing(),{kind:"sticky",mode:"edit",index:0});
     let k=h.render();a.equal(k["note-editor"].pin.left,200);a.equal(k["note-editor"].pin.top,150);
     a.equal(h.noteEd.Text(),"uno\ndos");
-    a.ok(!h.board().includes('fill="#f6d977"'),"the card under its own editor is not painted twice");
+    a.ok(!h.board().some(o=>o.fill==="#f6d977"),"the card under its own editor is not painted twice");
     h.noteEd.type("uno\ndos\ntres");h.noteEd.enter();
     a.equal(h.st().doc[0].text,"uno\ndos\ntres");a.equal(h.st().past.length,2);
-    a.ok(h.render()&&h.board().includes('fill="#f6d977"'),"painted again once the editor is closed");
+    a.ok(h.render()&&h.board().some(o=>o.fill==="#f6d977"),"painted again once the editor is closed");
     pick(h,"select");
     press(h,220,160);a.equal(h.api.editing(),null);release(h,220,160);
     press(h,221,160);a.deepEqual(h.api.editing(),{kind:"sticky",mode:"edit",index:0});
@@ -583,9 +584,9 @@ test("Pincel: three named brushes whose samples are the real renderer's strokes"
     const samples=h.samples();
     a.equal(samples.length,3,"one sample per brush");
     const [mono,pluma,plumin]=samples;
-    a.ok(mono.includes('fill="none"')&&!mono.includes("<circle"),"mono is the legacy single stroked path");
-    a.ok(pluma.includes("<circle")&&pluma.includes('fill="#eeeeee"'),"pluma is the filled ribbon with round caps");
-    a.ok(plumin.includes("<circle")&&plumin!==pluma,"plumín is its own silhouette");
+    a.equal(mono[0].kind,"polyline");
+    a.equal(pluma[0].kind,"polygon");a.equal(pluma[0].fill,"#eeeeee");
+    a.equal(plumin[1].kind,"circle");a.notDeepEqual(plumin,pluma);
     // the sample is the same stroke object the painter paints, not a drawing of one
     const sample=require("../plugin/canvas-samples");
     for(const mode of ["monoline","pen","fountain"]){
@@ -596,9 +597,9 @@ test("Pincel: three named brushes whose samples are the real renderer's strokes"
     }
     // it reflects the width the next stroke will have, and the scheme
     h.render()["pick-width-5"].onPress();h.render();
-    a.ok(h.samples().length>3,"a new width paints new samples");
+    a.notDeepEqual(h.samples(),samples);
     const light=host({dark:false});light.render();
-    a.ok(light.samples()[1].includes('fill="#262626"'),"inks map to the light paper like the board does");
+    a.equal(light.samples()[1][0].fill,"#262626");
 });
 test("Pincel: selector -> drag leaves three visibly different strokes at the same width",()=>{
     const h=host();
@@ -620,8 +621,8 @@ test("Pincel: selector -> drag leaves three visibly different strokes at the sam
     a.ok(p1-p0>2&&p0<1.6&&p1>4,"pluma "+p0+".."+p1);
     a.ok(f1-f0>1.5&&f1>4,"plumín "+f0+".."+f1);          // base width going down, thicker up along the nib axis
     const board=h.board();
-    a.equal(count(board,'stroke="#eeeeee" stroke-width="3"'),1,"one legacy stroke (mono)");
-    a.equal(count(board,"<circle")-1,4,"two ribbons, two round caps each (the other circle is the grid dot)");
+    a.equal(board.filter(o=>o.color==="#eeeeee"&&o.width===3).length,1);
+    a.equal(board.filter(o=>o.kind==="circle").length,4);
     a.equal(h.st().past.length,3,"one undo per stroke");
 });
 

@@ -5,15 +5,15 @@ Vista del panel Canvas junto al chat.
 # rune-canvas — Canvas (extensión local de Rune)
 
 Lienzo vectorial junto al chat. Esta carpeta es una **fuente nueva y autocontenida**
-del panel Canvas, separada de Arquitectura. La fuente es **0.8.4**. El fondo oscuro es negro y la interfaz usa grises neutros. El panel conserva la imagen anterior debajo de la nueva durante el repintado de cuadros opacos.
+del panel Canvas, separada de Arquitectura. La fuente es **0.9.3**. El fondo oscuro es negro y la interfaz usa grises neutros.
 
 ## Manifiesto
 
 ```toml
 id = "rune-canvas"
 name = "Canvas"
-version = "0.8.4"
-contract = "1.14"
+version = "0.9.3"
+contract = "1.22"
 entry = "init.js"
 capabilities = ["workspace-write", "clipboard-read"]
 stores: drawings, architectures, canvasLocks (session)
@@ -28,22 +28,19 @@ stores: drawings, architectures, canvasLocks (session)
 - `architectureLocks` sale del manifiesto: los datos que el host ya tenga bajo ese
   nombre pertenecen al namespace viejo y no se eliminan desde acá.
 
-## Gestos en OpenCode Dev (0.8.4)
+## Dibujo nativo (0.9)
 
-- **Paneo** (rueda/trackpad, Mano o botón medio): muestra el último bitmap decodificado desplazado
-  (`canvas-preview` en tableros simples; `ink-preview` como capa de tinta en tableros con fotos)
-  sin volver a rasterizar SVG por evento. Al soltar o tras 120 ms sin input pide un frame completo
-  en la cámara final; mientras tanto el hit-test y la edición usan la cámara viva.
-- **Zoom (+/− y restablecer)** y **arrastre de piezas/trazos**: usan un ráster transitorio acotado
-  (~80 000 px lógicos, escala 0.25–0.65) con `viewBox`, y al asentarse restauran el frame completo.
-  Con fotos, el ráster de puntos del papel conserva su tamaño durante el burst para evitar el
-  parpadeo del host; al terminar sigue visible hasta que decodifica el papel del zoom nuevo.
-- Cualquier gesto que quede pendiente al perder foco o cambiar de tablero se invalida y vuelve a
-  full; el host sin timers (`task.delay`) pide el frame completo de inmediato.
+- El tablero se pinta con las primitivas de Rune (`gpu.js`); ya no se genera una imagen SVG en cada
+  movimiento. El SVG queda para los íconos y las muestras.
+- Al mover o hacer zoom, textos, capas y líneas llegan juntos: el motor anima por separado los nodos
+  que conservan su clave, así que la escena la renueva cuando cambian de lugar.
+- Las capas de tinta quedan guardadas y se rehacen solo al cruzar un borde de grilla, no en cada
+  movimiento.
+- Se abre desde el selector **+** o con **Ctrl+Alt+D**.
 
 ## Producción (`plugin/`)
 
-`init.js`, `window.js`, `legacy-architectures.js` y las dependencias transitivas
+`init.js`, `window.js`, `ink.js` (trazos y rellenos), `gpu.js` (capas nativas), `legacy-architectures.js` y las dependencias transitivas
 exactas del Canvas: `model.js`, `draw.js`, `art.js`, `text.js`, `theme.js`,
 `icons.js`, `canvas-samples.js`, `frames.js`, `canvas-images.js`,
 `canvas-photos.js`, `canvas-lock.js`, `canvas-style.js`, `glyphs.js`. Más las dos
@@ -102,24 +99,11 @@ fila con un objetivo de 24 pt.
 
 ## Pruebas
 
-Set Canvas (sin architecture y sin demos), 20 archivos:
-
 ```
-node --test test/art.test.js test/brush.test.js test/canvas-editor.test.js ^
-  test/canvas-focus.test.js test/canvas-image-placement.test.js ^
-  test/canvas-image-ui.test.js test/canvas-images.test.js test/canvas-paper.test.js ^
-  test/canvas-style.test.js test/draw.test.js test/frames.test.js test/icons.test.js ^
-  test/marker.test.js test/model.test.js test/sticky.test.js test/text-lasso.test.js ^
-  test/theme.test.js test/window-ui.test.js test/window.test.js ^
-  test/legacy-architectures.test.js
+node --test test/*.test.js
 ```
 
-Resultado de esta unidad: **347 pass, 0 fail** (343 de la unidad anterior + 4 de
-«Pegar imagen»: visible a 350 y 720 en claro/oscuro, sin `ClipboardImageAsync` no
-hay botón, una sola lectura del portapapeles deja la captura en memoria sin tocar
-campos ni chat —y un segundo clic lo frena el flujo existente—, y el candado
-deshabilita el botón mientras un clic obsoleto no lee nada).
-`node --check` pasa en los 16 archivos JS de producción.
+Resultado en 0.9.3: **351 pass, 0 fail**.
 
 El test del puente usa un host falso: prueba la forma y las garantías de
 `get(key)`, no la activación real entre dos plugins instalados. Eso sólo se puede

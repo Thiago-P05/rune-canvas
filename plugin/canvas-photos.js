@@ -53,7 +53,7 @@ function layers(o) {
         const name = p.source === "clipboard" ? "Captura pegada" : "Imagen " + shortPath(p.path, 40);
         if (r && r.status === "ready" && r.image !== null && r.image !== undefined) {
             shown++;
-            nodes.push(ui.image({ key: "photo-" + p.id, image: r.image, w: box.w, h: box.h,
+            nodes.push(ui.image({ enter: "none", exit: "none", key: "photo-" + p.id, image: r.image, w: box.w, h: box.h,
                 pin: { left: box.left, top: box.top }, fit: "fill", role: "img", label: name, opacity }));
             continue;
         }
@@ -64,7 +64,7 @@ function layers(o) {
         if (missing.has(entryKey)) { title = "Archivo no disponible"; detail = (p.path ? shortPath(p.path, 34) + " · " : "") + missing.get(entryKey); }
         else if (loading.has(entryKey) || (r && r.status === "loading")) { title = "Cargando imagen…"; }
         const ink = ui.hex(C.ink), muted = ui.hex(C.muted);
-        nodes.push(ui.box({ key: "photo-card-" + p.id, pin: { left: box.left, top: box.top }, w: box.w, h: box.h, radius: 4,
+        nodes.push(ui.box({ enter: "none", exit: "none", key: "photo-card-" + p.id, pin: { left: box.left, top: box.top }, w: box.w, h: box.h, radius: 4,
             fill: ui.hex(C.card), border: ui.hex(C.rim), borderWidth: 1, center: true, role: "img", label: name + ": " + title, opacity },
             [ui.col({ gap: 2, align: "center", pad: 4 }, [
                 ui.text(title, { size: 11, color: ink, weight: "semibold", truncate: true }),

@@ -15,7 +15,7 @@ Module._load=function(request){
     return load.apply(this,arguments);
 };
 const create=require("../plugin/window");
-Module._load=load;
+require("../plugin/ink"); Module._load=load;
 const m=require("../plugin/model"), T=require("../plugin/text");
 
 function signal(){
@@ -57,9 +57,9 @@ function host(opts={}){
     if(opts.workspace)services.Workspace={PickFileAsync:async()=>null};
     const ctx={GetService:n=>services[n],CreateSignal:()=>({Fire(){}}),
         CreateEditor:()=>{const ed=editor();editors.push(ed);return ed;},
-        AddMcpTool:()=>({}),AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {}}}};
+        AddMcpTool:()=>({}),AddMenuItem(){},AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {}}}};
     const api=create(ctx,opts.production?undefined:{locked:()=>!!locks.get("ui"),onToggleLock(){locks.set("ui",!locks.get("ui"));}});
-    const view={Handler:f=>f};
+    const view={Memo:(key,version,build)=>build(),Handler:f=>f};
     let size={width:opts.width||720,height:opts.height||700,sessionId:opts.sessionId||"s",directory:opts.directory||"/a"};
     function render(){
         const tree=panel.render(view,size),keys={};

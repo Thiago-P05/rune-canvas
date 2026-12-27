@@ -57,11 +57,11 @@ function host(opts={}){
         CreateSignal:()=>({Fire:()=>{fires++;}}),
         CreateEditor:()=>({Text:()=>"",SetText(){}}),
         AddMcpTool:(value)=>{spec=value;return {key:"rune-canvas.canvas_draw"};},
-        AddCommand(){},AddPanel:(value)=>{panel=value;},
+        AddMenuItem(){},AddCommand(){},AddPanel:(value)=>{panel=value;},
         FocusChanged:focus,
     };
     const api=create(ctx,opts.create);
-    const view={Handler:(fn)=>fn};
+    const view={Memo:(key,version,build)=>build(),Handler:(fn)=>fn};
     const directory=opts.directory||"/a", sessionId=opts.sessionId||"ses_a";
     const key=m.key(directory,sessionId);
     const props={width:800,height:699,sessionId,directory};

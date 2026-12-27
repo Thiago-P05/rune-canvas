@@ -1,9 +1,9 @@
 const {bounds,arrowTips,eraser,selection}=require("./model");
-const glyphs=require("./glyphs");
+let table;
+const glyphs=()=>table||(table=require("./glyphs"));
 const notes=require("./text");
 const theme=require("./theme");
 const S=require("./canvas-style");
-const em=glyphs.em;
 const alpha=(o,dim)=>dim?o.opacity*eraser.preview:o.opacity;
 // Committed documents are immutable, so their painted SVG and their bounds can be reused.
 // Preview objects (pen/select) mutate in place and are never cached: a pen preview is the same
@@ -31,11 +31,11 @@ function cachedShape(o,dark){
 // outlines from Liberation Sans (SIL OFL 1.1, see LICENSE-LiberationSans.txt). One <g> keeps
 // the note in the document's z-order, and scaling the outlines keeps it sharp at every zoom.
 function glyphPaths(text) {
-    const missing=glyphs.chars[63];
+    const missing=glyphs().chars[63];
     let pen=0, paths="";
     for (const ch of text) {
-        const g=glyphs.chars[ch.codePointAt(0)] || (ch===" "?null:missing);
-        if(!g) { if(ch===" ") pen+=glyphs.chars[32][0]; continue; }
+        const g=glyphs().chars[ch.codePointAt(0)] || (ch===" "?null:missing);
+        if(!g) { if(ch===" ") pen+=glyphs().chars[32][0]; continue; }
         if(g[1]) paths+=`<path transform="translate(${pen} 0)" d="${g[1]}"/>`;
         pen+=g[0];
     }
@@ -44,7 +44,7 @@ function glyphPaths(text) {
 function note(o,dim,dark) {
     // The optional size is in document points; without it this is exactly 16, so old notes
     // keep their byte-identical outlines.
-    const size=notes.size(o), unit=size/em, x=o.p[0][0], y=o.p[0][1];
+    const size=notes.size(o), unit=size/glyphs().em, x=o.p[0][0], y=o.p[0][1];
     const text=String(o.text).replace(/\r\n?/g," ").replace(/\t/g,"    ");
     return `<g transform="translate(${x} ${y}) scale(${unit} ${-unit})" fill="${theme.ink(o.ink,dark)}" opacity="${alpha(o,dim)}">${glyphPaths(text)}</g>`;
 }
@@ -52,7 +52,7 @@ function note(o,dim,dark) {
 // reads on dark and white) plus wrapped vector lines from the shared glyph table. The card is
 // painted inside one group so eraser dimming affects paper and text together.
 function sticky(o,dim,dark) {
-    const L=notes.stickyLayout(o), [l,t]=L.frame, unit=L.fontSize/em;
+    const L=notes.stickyLayout(o), [l,t]=L.frame, unit=L.fontSize/glyphs().em;
     const ink=o.ink||notes.STICKY.ink, fill=o.fill||notes.STICKY.fill;
     const x=l+L.padding;
     let lines="";
@@ -85,7 +85,7 @@ function imageCard(o,dim,dark){
     if(k>.35){
         const fs=size*k;
         const x=(l+r)/2-notes.advance(label,fs)/2, y=(t+b)/2+fs*.36;
-        caption=`<g transform="translate(${ff(x)} ${ff(y)}) scale(${fs/em} ${-fs/em})" fill="${P.select}">${glyphPaths(label)}</g>`;
+        caption=`<g transform="translate(${ff(x)} ${ff(y)}) scale(${fs/glyphs().em} ${-fs/glyphs().em})" fill="${P.select}">${glyphPaths(label)}</g>`;
     }
     return `<g opacity="${op}"><rect x="${ff(l)}" y="${ff(t)}" width="${ff(w)}" height="${ff(h)}" rx="2" fill="${P.paper}" stroke="${P.select}" stroke-width="1" stroke-dasharray="6 4"/>${caption}</g>`;
 }
@@ -178,8 +178,8 @@ function penFactors(o){
 }
 // One filled outline plus two round caps: a bounded number of elements per stroke even for a
 // 4096-point history. The outline is sampled to RIBBON_MAX pieces; committed strings are cached.
-function ribbon(o,dim,dark){
-    const pts=o.p, ink=theme.ink(o.ink,dark), op=alpha(o,dim);
+function outline(o){
+    const pts=o.p;
     const step=Math.max(1,Math.ceil((pts.length-1)/RIBBON_MAX));
     const idx=[];
     for(let i=0;i<pts.length;i+=step) idx.push(i);
@@ -196,10 +196,14 @@ function ribbon(o,dim,dark){
         left.push([p[0]-ty*half,p[1]+tx*half]);
         right.push([p[0]+ty*half,p[1]-tx*half]);
     }
-    let d="M"+left.map((p)=>fmt(p[0])+" "+fmt(p[1])).join(" L");
-    d+=" L"+right.slice().reverse().map((p)=>fmt(p[0])+" "+fmt(p[1])).join(" L")+" Z";
     const first=pts[idx[0]], last=pts[idx[idx.length-1]];
     const r0=Math.max(.2,o.width*factors[idx[0]]/2), r1=Math.max(.2,o.width*factors[idx[idx.length-1]]/2);
+    return {left,right,first,last,r0,r1};
+}
+function ribbon(o,dim,dark){
+    const {left,right,first,last,r0,r1}=outline(o), ink=theme.ink(o.ink,dark), op=alpha(o,dim);
+    let d="M"+left.map((p)=>fmt(p[0])+" "+fmt(p[1])).join(" L");
+    d+=" L"+right.slice().reverse().map((p)=>fmt(p[0])+" "+fmt(p[1])).join(" L")+" Z";
     return `<path d="${d}" fill="${ink}" opacity="${op}"/><circle cx="${fmt(first[0])}" cy="${fmt(first[1])}" r="${fmt(r0)}" fill="${ink}" opacity="${op}"/><circle cx="${fmt(last[0])}" cy="${fmt(last[1])}" r="${fmt(r1)}" fill="${ink}" opacity="${op}"/>`;
 }
 // Stored inks are the dark-paper values; on white they are mapped at paint time (theme.ink)
@@ -274,7 +278,7 @@ function handleMark(o,s,P,state,dark) {
 }
 // The selection counter is painted with the same vector glyphs as a note (no <text>).
 function countBadge(n,right,top,z,P) {
-    const label=String(n), fs=11/z, unit=fs/em, adv=notes.advance(label,fs);
+    const label=String(n), fs=11/z, unit=fs/glyphs().em, adv=notes.advance(label,fs);
     const pw=adv+10/z, ph=16/z, x=right-pw, y=top-ph-3/z;
     const base=y+(ph+.72*fs)/2;
     return `<rect x="${ff(x)}" y="${ff(y)}" width="${ff(pw)}" height="${ff(ph)}" rx="${ff(ph/2)}" fill="${P.select}"/>`+
@@ -400,4 +404,4 @@ function paperSvg(w,h,opts) {
     const step = paperStep((opts && opts.zoom) || 1);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><pattern id="dots" x="0" y="0" width="${step}" height="${step}" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="${P.dots}"/></pattern></defs><rect width="100%" height="100%" fill="${P.paper}"/><rect width="100%" height="100%" fill="url(#dots)"/></svg>`;
 }
-module.exports={svg,paperSvg,paperStep,penFactors,sample,handleAt,HANDLE};
+module.exports={outline,dashArray,svg,paperSvg,paperStep,penFactors,sample,handleAt,HANDLE};

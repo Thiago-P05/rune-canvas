@@ -2,12 +2,11 @@ const plugin=require("@opencode/plugin");
 const ui=require("@opencode/ui");
 const m=require("./model");
 const draw=require("./draw");
-const {svg,paperSvg,paperStep,handleAt,HANDLE}=require("./art");
+const {handleAt,HANDLE}=require("./art");
 const theme=require("./theme");
 const T=require("./text");
 const {createIcons,iconButton}=require("./icons");
-const {createSamples}=require("./canvas-samples");
-const {frames}=require("./frames");
+const {penObject}=require("./canvas-samples");
 const {createImageChannel}=require("./canvas-images");
 const photos=require("./canvas-photos");
 const canvasLock=require("./canvas-lock");
@@ -94,18 +93,10 @@ module.exports=function create(ctx,options={}){
     // Two host-owned fields: a single-line one for Texto and a multiline one for Nota adhesiva.
     // Typing, IME, caret, selection and the field's own undo stay in the host.
     const signal=ctx.CreateSignal(), textEd=ctx.CreateEditor(""), noteEd=ctx.CreateEditor("");
-    const scheme=theme.watch(ctx,()=>signal.Fire()), glyphs=createIcons(images), samples=createSamples(images);
+    const scheme=theme.watch(ctx,()=>signal.Fire()), glyphs=createIcons(images);
     const refresh=()=>signal.Fire();
     let active=null, s, expanded=null, rev=0, stamp, dark=true, wasLocked=false, savedTool="pen", moreOpen=false;
-    // Last decoded bitmap and the camera it was drawn at. Pans shift this bitmap without decoding
-    // SVG; drawing/moving pieces and zoom bursts use bounded fast frames and restore full detail
-    // once idle.
-    let baked=null, pendingBake=null;
-    const CAM_HOLD=.12;
-    // Bounded logical pixel budget for a transient drag frame; at rest the full panel is drawn.
-    const FAST_AREA=80000, FAST_MIN=.25, FAST_MAX=.65;
-    const fastScaleFor=(w,h)=>Math.max(FAST_MIN,Math.min(FAST_MAX,Math.sqrt(FAST_AREA/Math.max(1,w*h))));
-    let camTimer=false, camSeq=0, camGen=0, zoomBurst=false, frozenZoom=null, paperShown=null;
+    let paint=null,boardRevision=0;
     // A held middle button is a temporary Mano: it pans the view without touching the active
     // tool, the document, the selection or the undo history. It lives outside the model's
     // `drag` so a left-button transaction is never cancelled or committed by it.
@@ -114,56 +105,6 @@ module.exports=function create(ctx,options={}){
     // Cursor needs: the armed first click of a double click and whether the handle is hovered.
     let edit=null, token=0, dbl=null, handleHot=false;
     const panel={open:false,state:"closed",sessionId:"",directory:"",key:null,w:1,h:1,server:""};
-    const frame=frames(images), framePaper=frames(images);
-    // One paper raster per board/size/zoom/theme. The dot pattern is periodic, so a pan is a crop
-    // of that raster shifted by its phase; zoom, theme, size or board change the key and rasterize
-    // again. While the current key has no ready image the panel box keeps its solid paper fill and
-    // no ui.image is built (the host rejects an image node without a handle).
-    function paperRaster(w,h,zoom){const step=paperStep(zoom);return {step,W:Math.ceil(w+step),H:Math.ceil(h+step)};}
-    function paperFor(layered,w,h,identity,dark){
-        if(!layered)return null;
-        // During a zoom burst keep the last settled dot raster: its size stays fixed, so the host
-        // never fades the paper layer out while the ink surface paints the new zoom. After the
-        // burst the previous raster stays as a backing layer until the new zoom's paper decodes.
-        const wanted=zoomBurst&&frozenZoom!==null?frozenZoom:s.zoom;
-        const keyFor=z=>[identity,w,h,z,dark?"d":"l"].join("|");
-        let pz=wanted,g=paperRaster(w,h,pz),key=keyFor(pz);
-        const image=framePaper.pick(key,()=>images.FromSvg(paperSvg(g.W,g.H,{zoom:pz,dark})));
-        if(image===null||image===undefined)return null;
-        if(framePaper.version===key){
-            paperShown={key,zoom:pz,identity,w,h,dark};
-        }else if(paperShown&&paperShown.key===framePaper.version&&paperShown.identity===identity&&
-                 paperShown.w===w&&paperShown.h===h&&paperShown.dark===dark){
-            pz=paperShown.zoom;g=paperRaster(w,h,pz);
-        }else return null;
-        const px=((s.x%g.step)+g.step)%g.step, py=((s.y%g.step)+g.step)%g.step;
-        return {image,w:g.W,h:g.H,left:px-g.step,top:py-g.step};
-    }
-    // Some hosts do not render again when a pending SVG lands (only Images.State is exposed);
-    // while a frame is pending, re-render on a bounded schedule until it promotes. Each new
-    // revision restarts the budget, and reset/close invalidates outstanding waiters.
-    const SETTLE_WAITS=[.03,.03,.05,.08,.12,.2,.2,.3,.3,.5,.5,1,1,1,1,2];
-    let settleStep=0,settleGen=0,settling=false,settleRev="";
-    const framePending=()=>frame.pending!==null&&frame.pending!==undefined;
-    function settleLater(){
-        if(settling||settleStep>=SETTLE_WAITS.length)return;
-        const wait=SETTLE_WAITS[settleStep++],gen=settleGen;
-        const t=typeof task!=="undefined"?task:null;
-        if(t&&typeof t.spawn==="function"&&typeof t.wait==="function"){
-            settling=true;
-            t.spawn(async()=>{
-                try{await t.wait(wait);}catch(_){}
-                if(gen!==settleGen)return;
-                settling=false;refresh();
-            });
-        }
-    }
-    function settleRearm(){
-        if(settling&&settleStep>=4){settleGen++;settling=false;}
-        settleStep=0;
-        if(framePending())settleLater();
-    }
-    function settleStop(){settleGen++;settling=false;settleStep=0;settleRev="";}
     // ------------------------------------------------------------------ images --
     // Host services are optional: a missing one only disables its flow (see canvas-images.js).
     let Wk=null, Sys=null;
@@ -210,50 +151,11 @@ module.exports=function create(ctx,options={}){
           const g=s&&s.drag;
           if(g&&g.tool==="erase"){m.cancel(s);dirty();}
           else if(g&&g.tool==="hand"){m.cancel(s);endCamera();}
-          else if(wasPan||zoomBurst)endCamera();
+          else if(wasPan)endCamera();
         }
     });
     function dirty(){rev++;refresh();}
-    const canTime=()=>{const t=typeof task!=="undefined"?task:null;return !!(t&&typeof t.delay==="function");};
-    const camDirty=()=>!!baked&&(baked.x!==s.x||baked.y!==s.y||baked.z!==s.zoom);
-    // Wheel/trackpad bursts have no release: one timer is re-armed after the last input and then
-    // asks for the full frame. Pointer pans finish explicitly on release.
-    function armCamera(){
-      if(camTimer)return;
-      if(!canTime()){if(camDirty())dirty();return;}
-      const gen=camGen, token=camSeq;
-      camTimer=true;
-      task.delay(CAM_HOLD,()=>{
-        if(gen!==camGen)return;
-        if(token!==camSeq){camTimer=false;armCamera();return;}
-        camTimer=false;
-        if(pan||(s&&s.drag&&s.drag.tool==="hand")){
-          // A pointer gesture caught the burst before it settled: drop the burst now so its
-          // release cannot leave a low-resolution frame on screen.
-          if(zoomBurst){zoomBurst=false;frozenZoom=null;dirty();}
-          return;
-        }
-        if(zoomBurst){zoomBurst=false;frozenZoom=null;dirty();return;}
-        if(camDirty())dirty();else refresh();
-      });
-    }
-    function cameraMoved(){
-      camSeq++;
-      if(!canTime()){if(camDirty())dirty();else refresh();return;}
-      refresh();armCamera();
-    }
-    function endCamera(){
-      camGen++;camTimer=false;zoomBurst=false;frozenZoom=null;
-      if(camDirty()||frame.pending!=null)dirty();else refresh();
-    }
-    // Zoom buttons: a bounded fast frame keeps the percentage responsive while clicks arrive;
-    // one timer after the last click asks for the full raster and resets the burst.
-    function zoomMoved(){
-      camSeq++;
-      if(!canTime()){zoomBurst=false;frozenZoom=null;dirty();return;}
-      if(!zoomBurst)frozenZoom=paperShown&&paperShown.key===framePaper.version?paperShown.zoom:(baked&&baked.z!==undefined?baked.z:s.zoom);
-      zoomBurst=true;dirty();armCamera();
-    }
+    const cameraMoved=refresh,endCamera=refresh,zoomMoved=refresh;
     // Best-effort: after an explicit canvas action, put the keyboard back on the paper so the
     // next Ctrl/Cmd+V stays in the Canvas. A host without Layout.Focus, a hidden/closed panel or
     // a locked board is ignored. Never call this from a render, a paper press, a picker/clipboard
@@ -678,9 +580,12 @@ module.exports=function create(ctx,options={}){
     const spec={name:"canvas_draw",description:DESCRIPTION,inputSchema:draw.schema(),call};
     const registered=ctx.AddMcpTool(spec);
     if(!registered) throw new Error("canvas_draw: the host did not register the MCP tool");
-    ctx.AddCommand({id:"open",title:"Abrir Canvas",slash:{name:"canvas"},run:()=>layout.OpenPanel("main")});
-    ctx.AddPanel({id:"main",title:"Canvas",icon:"canvas",launcher:true,width:440,
-        onClose:()=>{panel.open=false;panel.state="closed";panelEpoch++;panelWasOpen=false;settleStop();camGen++;camTimer=false;zoomBurst=false;frozenZoom=null;paperShown=null;baked=null;pendingBake=null;frame.reset();framePaper.reset();glyphs.release();samples.release();moreOpen=false;active=null;pan=null;middleDown=false;dbl=null;handleHot=false;dropEdit();if(s)m.cancel(s);
+    ctx.AddCommand({id:"open",title:"Abrir Canvas",slash:{name:"canvas"},bind:"mod+alt+d",requiresSession:true,run:()=>layout.OpenPanel("main")});
+    // A panel launcher cannot show its shortcut; this item can, and it takes its place.
+    ctx.AddMenuItem({menu:"session.panel",id:"open",order:2,title:"Canvas",icon:"canvas",keybind:ctx.id+".open",
+        opened:sid=>layout.PanelState("main",sid)!=="closed",run:()=>layout.OpenPanel("main")});
+    ctx.AddPanel({id:"main",title:"Canvas",icon:"canvas",launcher:false,width:440,
+        onClose:()=>{panel.open=false;panel.state="closed";panelEpoch++;panelWasOpen=false;paint=null;glyphs.release();moreOpen=false;active=null;pan=null;middleDown=false;dbl=null;handleHot=false;dropEdit();if(s)m.cancel(s);
             // Closing releases every handle and drops what was in flight; a pasted capture dies here,
             // a project file comes back by path when the panel reopens.
             channel.releaseAll();placing=null;note=null;missing.clear();loadingIds.clear();polling.clear();if(s)s.assets.clear();},
@@ -695,8 +600,7 @@ module.exports=function create(ctx,options={}){
                 // Another board or server: its draft, double-click and handle state die with the
                 // old one and nothing is written to either board.
                 dropEdit(); dbl=null; handleHot=false;
-                settleStop();camGen++;camTimer=false;camSeq++;zoomBurst=false;frozenZoom=null;paperShown=null;baked=null;pendingBake=null;
-                frame.reset(); framePaper.reset(); s=m.state(id?store.Get(id):[]); active=identity; clearEditors(); pan=null; middleDown=false;
+                paint=require("./ink").board(++boardRevision); s=m.state(id?store.Get(id):[]); active=identity; clearEditors(); pan=null; middleDown=false;
                 // A different board starts from its own state: do not carry the previous board's
                 // lock transition or tool into it. Its pictures go with it: every handle of
                 // another board/server is released and nothing in flight can land here.
@@ -731,30 +635,11 @@ module.exports=function create(ctx,options={}){
             // Cursor on one selected free note and shows its hover/drag state.
             const skip=edit&&edit.mode==="edit"?edit.index:-1;
             const handleState=!locked&&!edit&&s.tool==="select"?(s.drag&&s.drag.tool==="resize"?"active":handleHot?"hover":"rest"):false;
-            // With photos on the board the picture is three layers (paper, photos, transparent ink);
-            // with none it is the single unchanged layer, byte for byte what it always was.
             const layered=m.image.placements(s).length>0;
-            // Drawing/moving a piece uses a small transient raster (the same picture scaled via
-            // the viewBox) and returns to full detail when the gesture ends. Camera gestures keep
-            // the previous full frame transformed (see previewing below).
-            const fastGesture=(!!s.drag&&s.drag.tool!=="hand")||zoomBurst;
-            const fastScale=fastGesture?fastScaleFor(w,h):1;
-            const drawOpts=fastGesture?{scale:fastScale}:{};
-            const version=[identity,w,h,rev,dark?"d":"l",skip,handleState||"-",layered?"L":"F",fastGesture?"G":"D"].join("|");
-            // Reading State inside pick() subscribes this render to the pending decode.
-            const image=frame.pick(version,()=>{
-                // pick() promotes the previous pending frame before calling make() for the next
-                // one: keep that promoted frame's camera before pendingBake is overwritten.
-                if(pendingBake&&frame.version===pendingBake.version&&frame.image!=null)baked=pendingBake;
-                pendingBake={version,x:s.x,y:s.y,z:s.zoom,w,h,layered};
-                return images.FromSvg(svg(s,w,h,layered?{dark,skip,handle:handleState,layer:"ink",...drawOpts}:{dark,skip,handle:handleState,...drawOpts}));
-            });
-            if(pendingBake&&frame.version===pendingBake.version&&frame.image!=null)baked=pendingBake;
-            if(settleRev!==version){settleRev=version;settleRearm();}
-            if(framePending())settleLater();else settleStep=0;
-            const pl=paperFor(layered,w,h,identity,dark);
             if(edit&&!edit.armed)pumpFocus(edit);
             const fn=f=>view.Handler(e=>{if(active===identity) f(e);});
+    // Clics y teclas: el motor animaría cada texto y capa por su lado; `cut` lo evita.
+    const act=f=>fn(e=>{require("./gpu").cut();return f(e);});
             const selected=m.selection(s), multi=selected.length>1;
             // The sweep dims the photos it is about to remove, as it does for every other piece.
             const dimIds=new Set();
@@ -788,23 +673,9 @@ module.exports=function create(ctx,options={}){
                 else if(plain&&shortcut[k]){pickTool(shortcut[k]);}
             };
             surfaceKey=e=>{if(active===identity)onKey(e);};
-            // Rune may show the placeholder for a newly loaded texture on its first paint.
-            // Only opaque, single-layer boards can safely cover a previous picture.
-            const fallback=!layered && frame.previous!=null;
-            // During camera motion show the last decoded frame transformed to the live camera.
-            // Layered boards keep their cached paper/photos and transform only the ink layer;
-            // their paper raster is tied to zoom, so a layered zoom waits for the settled frame.
-            // Pure translation (pan) keeps the bitmap's width and height so the host draws it
-            // instantly with a shifted pin. Zoom bursts use bounded fast frames instead: changing
-            // an image's size makes the host crossfade it and momentarily dim the board.
-            const previewing=!!baked&&baked.version===frame.version&&image!=null&&baked.w===w&&baked.h===h&&
-                baked.z===s.zoom&&(baked.x!==s.x||baked.y!==s.y)&&(!layered||baked.layered);
-            let previewNode=null;
-            if(previewing){
-                previewNode=ui.image({key:layered?"ink-preview":"canvas-preview",image,w,h,fit:"fill",pin:{left:s.x-baked.x,top:s.y-baked.y}});
-            }
-            const surface=ui.surface({key:"paper",w,h,...(previewing?{}:{image}),fit:"fill",focusable:true,
-                label:"Lienzo. Arrastrá para dibujar; el borrador barre al arrastrar; Suprimir borra la selección. V cursor, H mano, L lazo, P lápiz, M marcador, E borrador, T texto, N nota.",placeholder:previewing||layered||fallback?ui.hex("#00000000"):paper,
+            // Transparent input surface keeps native key focus above all vector and photo layers.
+            const surface=ui.surface({key:"paper",w,h,focusable:true,
+                label:"Lienzo. Arrastrá para dibujar; el borrador barre al arrastrar; Suprimir borra la selección. V cursor, H mano, L lazo, P lápiz, M marcador, E borrador, T texto, N nota.",placeholder:ui.hex("#00000000"),
                 cursor:pan?"grabbing":s.drag&&s.drag.tool==="resize"||handleHot?"nesw-resize":s.tool==="hand"?"grab":s.tool==="select"?"move":s.tool==="text"?"text":"crosshair",
                 onPointerDown:fn(e=>{
                     // A held middle button is a temporary Mano. It never starts a model gesture,
@@ -871,7 +742,6 @@ module.exports=function create(ctx,options={}){
                            g.session!==panel.sessionId){m.cancel(s);dirty();return;}
                         if(!reconcile()){dirty();return;}
                     }
-                    if(g.tool==="hand"){zoomBurst=false;frozenZoom=null;}
                     update(m.finish(s,e.x,e.y));
                 }),
                 onScroll:fn(e=>{
@@ -881,13 +751,14 @@ module.exports=function create(ctx,options={}){
                     // A screen-space guide must not bridge two camera frames: drop the sweep
                     // before the pan lands.
                     if(s.drag&&s.drag.tool==="erase")m.cancel(s);
+                    if(e.alt){m.scale(s,Math.exp(-e.dy*.005),e.x,e.y);zoomMoved();return;}
                     s.x-=e.dx;s.y-=e.dy;cameraMoved();
                 }),
-                onKeyDown:fn(onKey)
+                onKeyDown:act(onKey)
             });
             function btn(text,label,run,pressed=false,disabled=false,width,key){
                 const props={text,label,help:label,w:width,size:"small",pressed,disabled,
-                    variant:pressed?"primary":"neutral",onPress:fn(run)};
+                    variant:pressed?"primary":"neutral",onPress:act(run)};
                 if(key)props.key=key;
                 return ui.button(props);
             }
@@ -933,7 +804,7 @@ module.exports=function create(ctx,options={}){
             const glyph=unit<28?14:16;
             const ib=(key,icon,label,run,o={})=>iconButton(ui,glyphs,{key,icon,label,help:o.help||label,size:unit,glyph,text:GLYPH_TEXT[icon],
                 on:o.on,disabled:o.disabled,exact:o.exact,color:C.ink,fill:"#00000000",onFill:C.chipOn,ring:C.chipOnRim,hover:C.chipHover,
-                onPress:fn(run)});
+                onPress:act(run)});
             const toolButton=([id,icon,name,,key])=>ib("tool-"+id,icon,name+(key?" ("+key+")":""),()=>pickTool(id),
                 {on:s.tool===id,disabled:locked&&id!=="hand"});
             // Imagen: the native picker for a file inside the project (raster only). It is a button, not
@@ -943,12 +814,12 @@ module.exports=function create(ctx,options={}){
             // Pegar: the same clipboard read as Ctrl+V, reachable without the canvas holding the
             // keyboard. Only an image is ever read (System.ClipboardImageAsync), never text and
             // never a path: a file copied in the file manager is not an image to the host.
-            const pasteBtn=clipboardSupported?ib("paste","image","Pegar imagen del portapapeles",
+            const pasteBtn=clipboardSupported?ib("paste","clipboard","Pegar imagen del portapapeles",
                 lockedAction(()=>importImage("clipboard")),{disabled:locked,exact:true}):null;
             const lockBtn=lock&&lock.available()?ib("lock",locked?"lock":"unlock",locked?"Edición bloqueada: solo lectura. Tocá para desbloquear":"Bloquear edición (solo lectura)",
                 ()=>{m.cancel(s);dropEdit();lock.toggle(!locked);dirty();},{on:locked,exact:true}):null;
             const pct=ui.button({key:"zoom-reset",text:Math.round(s.zoom*100)+"%",label:"Restablecer vista al 100 %",help:"Restablecer vista al 100 %",
-                size:"small",w:unit<28?40:46,variant:"ghost",onPress:fn(()=>{stopSweep();s.zoom=1;s.x=0;s.y=0;zoomMoved();focusCanvas();})});
+                size:"small",w:unit<28?40:46,variant:"ghost",onPress:act(()=>{stopSweep();s.zoom=1;s.x=0;s.y=0;zoomMoved();focusCanvas();})});
             const history=[ib("undo","undo","Deshacer (Ctrl+Z)",lockedAction(undo),{disabled:locked||!s.past.length}),
                 ib("redo","redo","Rehacer (Ctrl+Mayús+Z)",lockedAction(redo),{disabled:locked||!s.future.length})];
             const eraseSel=ib("delete","trash",selected.length>1?"Eliminar "+selected.length+" seleccionados (Supr)":"Eliminar selección (Supr)",
@@ -976,7 +847,7 @@ module.exports=function create(ctx,options={}){
             if(!full&&moreOpen){
                 const row=(key,icon,text,run,o={})=>ui.box({key,role:"button",focusable:true,label:text,help:text,px:8,py:6,radius:8,
                     fill:ui.hex(o.on?C.chipOn:"#00000000"),hover:ui.hex(C.chipHover),disabled:!!o.disabled,opacity:o.disabled?.38:1,
-                    ...(o.disabled?{}:{onPress:fn(run)})},
+                    ...(o.disabled?{}:{onPress:act(run)})},
                     [ui.row({gap:8,align:"center"},[ui.image({image:glyphs.image(icon,C.ink,16),w:16,h:16,fit:"fill"}),ui.text(text,{size:12,color:ink})])]);
                 overlay.push(ui.col({key:"more-menu",pin:{right:8,bottom:above},gap:1,pad:4,radius:10,border:ui.hex(C.rim),fill:ui.hex(C.card),shadow:"floating"},
                     MORE.map(id=>{const t=tools.find(x=>x[0]===id);return row("tool-"+id,t[1],t[2],()=>pickTool(id),{on:s.tool===id,disabled:locked});})));
@@ -998,8 +869,7 @@ module.exports=function create(ctx,options={}){
             if(imgNote&&!moreOpen&&!edit)overlay.push(ui.box({key:"image-note",role:"status",pin:{left:8,bottom:above+((hintText&&!moreOpen&&!edit)?30:0)},px:8,py:3,radius:8,
                 fill:ui.hex(C.card),border:ui.hex(imgNote.error?C.error:C.rim),maxW:Math.max(120,w-16),label:imgNote.text},
                 [ui.text(imgNote.text,{size:10,color:imgNote.error?ui.hex(C.error):muted,truncate:true})]));
-            // Photos are composed under the transparent ink surface: paper, then each photo.
-            const base=layered?[...(pl?[ui.image({key:"paper-layer",image:pl.image,w:pl.w,h:pl.h,pin:{left:pl.left,top:pl.top},fit:"fill",placeholder:paper})]:[]),...photoLayer.nodes]:[];
+            const base=paint(view,s,w,h,dark,skip,handleState,photoLayer?photoLayer.nodes:[]);
             // ------------------------------------------------------------ in-place editor --
             // The card sits where the paper was pressed: a free note's field starts at its
             // baseline point, a sticky card's editor has its top-left corner on the card's own.
@@ -1009,14 +879,14 @@ module.exports=function create(ctx,options={}){
                 const finish=()=>closeEditAndFocus(e,"commit");
                 const abort=()=>closeEditAndFocus(e,"cancel");
                 const hoverCard=ev=>{if(edit===e)e.inside=!!ev.entered;};
-                const field=(props)=>ui.field({editor:ed,keys:["Escape"],onSubmit:fn(finish),...props});
+                const field=(props)=>ui.field({editor:ed,keys:["Escape"],onSubmit:act(finish),...props});
                 if(e.kind==="text"){
                     const px=e.original?T.size(e.original):T.DEFAULT;
                     const cw=Math.min(w-8,Math.max(256,Math.round(T.advance(value,clamp(px*s.zoom,12,48)))+72));
                     const left=clamp(ex-14,4,Math.max(4,w-cw-4)), top=clamp(ey-26,4,Math.max(4,h-above-70));
                     const over=d.chars>d.max;
                     overlay.push(ui.col({key:"text-editor",pin:{left,top},w:cw,gap:4,pad:6,radius:10,fill:ui.hex(C.card),border:ui.hex(C.chipOnRim),borderWidth:1.5,
-                        shadow:"floating",onHover:fn(hoverCard),onPress:fn(()=>{})},[
+                        shadow:"floating",onHover:fn(hoverCard),onPress:act(()=>{})},[
                         field({key:"edit-text",w:cw-12,size:"small",label:"Texto de la pizarra",placeholder:"Escribí el texto"}),
                         ui.row({gap:4,align:"center"},[
                             ui.text("Enter acepta · Esc cancela",{size:10,color:muted,truncate:true}),
@@ -1028,7 +898,7 @@ module.exports=function create(ctx,options={}){
                     const cw=Math.min(w-8,264);
                     const left=clamp(ex,4,Math.max(4,w-cw-4)), top=clamp(ey,4,Math.max(4,h-above-210));
                     overlay.push(ui.col({key:"note-editor",pin:{left,top},w:cw,gap:6,pad:8,radius:10,fill:ui.hex(C.card),border:ui.hex(C.chipOnRim),borderWidth:1.5,
-                        shadow:"floating",onHover:fn(hoverCard),onPress:fn(()=>{})},[
+                        shadow:"floating",onHover:fn(hoverCard),onPress:act(()=>{})},[
                         ui.row({gap:6,align:"center"},[
                             ui.box({w:12,h:12,radius:3,fill:ui.hex(T.STICKY.fill),border:ui.hex(T.STICKY.border)},[]),
                             ui.text("Nota adhesiva",{size:11,color:ink,weight:"semibold"}),
@@ -1040,7 +910,7 @@ module.exports=function create(ctx,options={}){
                         ui.row({gap:6,align:"center"},[ui.spacer({grow:1}),
                             btn("Cancelar","Descartar la nota (Esc)",abort,false,false,undefined,"edit-cancel"),
                             ui.button({key:"edit-accept",text:"Aceptar",label:d.empty?"Escribí algo para aceptar":d.over?"La nota supera el límite":"Aceptar la nota (Ctrl+Enter)",
-                                help:"Aceptar la nota (Ctrl+Enter)",size:"small",variant:"primary",disabled:d.empty||d.over,onPress:fn(finish)})])]));
+                                help:"Aceptar la nota (Ctrl+Enter)",size:"small",variant:"primary",disabled:d.empty||d.over,onPress:act(finish)})])]));
                 }
             }
             // ---------------------------------------------------------------- style --
@@ -1081,7 +951,7 @@ module.exports=function create(ctx,options={}){
                         return ui.box({key:"pick-"+k+"-"+i,w:d.size+6,h:d.size+6,radius:(d.size+6)/2,center:true,
                             border:ui.hex(on?C.chipOnRim:"#00000000"),borderWidth:2,hover:ui.hex(C.chipHover),disabled:off,
                             opacity:off?.4:1,label,help:label,role:"button",focusable:true,
-                            ...(off?{}:{onPress:fn(()=>choose(k,val))})},[d.mark]);
+                            ...(off?{}:{onPress:act(()=>choose(k,val))})},[d.mark]);
                     }))]);
             }
             // A contextual row: only the option group the current tool (or the selected object)
@@ -1097,7 +967,7 @@ module.exports=function create(ctx,options={}){
                             border:ui.hex(on?C.chipOnRim:"#00000000"),borderWidth:2,
                             fill:ui.hex(on?C.chipOn:"#00000000"),hover:ui.hex(C.chipHover),
                             disabled:off,opacity:off?.4:1,label,help:d.help||label,role:"button",focusable:true,
-                            ...(off?{}:{onPress:fn(()=>choose(k,val))})},[d.mark]);
+                            ...(off?{}:{onPress:act(()=>choose(k,val))})},[d.mark]);
                     }))]);
             }
             const dot=(val,size)=>ui.box({w:size,h:size,radius:size/2,fill:ui.hex(theme.ink(val,dark)),border:ui.hex(C.rim)},[]);
@@ -1108,13 +978,12 @@ module.exports=function create(ctx,options={}){
             const strip=(width,height,color)=>ui.box({w:width,h:height,radius:height/2,fill:ui.hex(color)},[]);
             const strokeInk=()=>theme.ink(currentStyle.ink,dark);
             const fillInk=()=>theme.ink(currentStyle.fill==="none"?currentStyle.ink:currentStyle.fill,dark);
-            // The brush chips are the real brush: the same stroke object, painted by the same
-            // painter, at the width the next stroke will have (art.sample via canvas-samples).
             const penMark=(val,on,name)=>{
-                const img=samples.image(val,currentStyle.ink,currentStyle.width,dark);
-                const sample=img===null||img===undefined
-                    ?ui.row({gap:2,align:"center"},(val==="monoline"?[3,3,3,3]:val==="pen"?[4,3,2.5,3,4]:[5,2,4,2,5]).map(hh=>strip(5,hh,strokeInk())))
-                    :ui.image({image:img,w:54,h:22,fit:"fill"});
+                const sample=view.Memo("brush-"+val,[currentStyle.ink,currentStyle.width,dark].join(":"),()=>{
+                    const p=require("./gpu").painter(54,22);
+                    require("./ink").shape(p,penObject(val,currentStyle.ink,currentStyle.width),dark);
+                    return ui.box({w:54,h:22},[p.finish()]);
+                });
                 return {w:62,h:42,help:PEN_HELP[val]||name,mark:ui.col({gap:1,align:"center"},[sample,ui.text(name,{size:9,color:on?ink:muted,weight:on?"semibold":"regular"})])};
             };
             const lineMark=(val)=>{
@@ -1173,7 +1042,7 @@ module.exports=function create(ctx,options={}){
             // once, shortly after (icons.js re-checks every use and re-requests a failed one).
             if(glyphs.fresh())later(refresh,RECHECK_S);
             return ui.box({w,h,fill:paper,clip:true},[...base,
-                ...(previewing?[previewNode]:fallback?[ui.image({key:"paper-frame",image:frame.previous,w,h,fit:"fill",pin:{left:0,top:0}})]:[]),surface,
+                surface,
                 ui.col({...panelStyle,key:"style",gap:6,pad:8,align:"stretch",pin:{top:8,right:8},maxW:Math.min(218,w-16)},inspector),
                 ...overlay,bar]);
         }});

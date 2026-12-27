@@ -19,6 +19,7 @@ const paths = {
   sticky: "M5 4.5h14v9.5l-5.5 5.5H5z M19 14h-5.5v5.5",
   check: "M5 12.5l4.5 4.5L19 7",
   // Imagen: a framed picture with a hill line and a sun dot.
+  clipboard: "M9 5H5v16h14V5h-4 M9 3h6v4H9z M9 12h6 M9 16h4",
   image: "M4 5h16v14H4z M4 16l5-5 4 4 2.5-2.5L20 17 M15.5 9.5h.01",
   undo: "M9 6L4 11l5 5 M4 11h9.5a5.5 5.5 0 0 1 0 11H11",
   redo: "M15 6l5 5-5 5 M20 11h-9.5a5.5 5.5 0 0 0 0 11H13",

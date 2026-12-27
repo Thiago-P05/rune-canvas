@@ -2,7 +2,8 @@
 // Everything here is pure: build() and apply() validate the whole payload before touching
 // state, so a rejected batch never mutates the document, history or Store.
 const m = require("./model");
-const glyphs = require("./glyphs");
+let table;
+const glyphs=()=>table||(table=require("./glyphs"));
 
 const LIMITS = {
     items: 32,
@@ -108,11 +109,11 @@ function advance(value) {
     let units = 0;
     for (const ch of value) {
         const cp = ch.codePointAt(0);
-        if (cp === 32) { units += glyphs.chars[32][0]; continue; }
-        const g = glyphs.chars[cp];
-        units += g ? g[0] : glyphs.chars[63][0];
+        if (cp === 32) { units += glyphs().chars[32][0]; continue; }
+        const g = glyphs().chars[cp];
+        units += g ? g[0] : glyphs().chars[63][0];
     }
-    return units * 16 / glyphs.em; // document points at the note's fixed 16 pt size
+    return units * 16 / glyphs().em; // document points at the note's fixed 16 pt size
 }
 
 function shape(raw, path, f) {
@@ -140,7 +141,7 @@ function shape(raw, path, f) {
         if (utf8(value) > 512) fail(path + ".text", "at most 512 UTF-8 bytes");
         for (const ch of value) {
             const cp = ch.codePointAt(0);
-            if (cp !== 32 && (!glyphs.chars[cp] || !glyphs.chars[cp][1])) {
+            if (cp !== 32 && (!glyphs().chars[cp] || !glyphs().chars[cp][1])) {
                 fail(path + ".text", "the canvas has no glyph for " + JSON.stringify(ch));
             }
         }

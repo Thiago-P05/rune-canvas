@@ -4,7 +4,8 @@
 // every byte of the old SVG stays the same.
 "use strict";
 
-const glyphs = require("./glyphs");
+let table;
+const glyphs=()=>table||(table=require("./glyphs"));
 
 const DEFAULT = 16;
 const MIN = 6;
@@ -67,13 +68,13 @@ function advance(value, px = DEFAULT) {
     for (const ch of painted(value)) {
         const cp = ch.codePointAt(0);
         if (cp === 32) {
-            units += glyphs.chars[32][0];
+            units += glyphs().chars[32][0];
             continue;
         }
-        const glyph = glyphs.chars[cp];
-        units += glyph ? glyph[0] : glyphs.chars[63][0];
+        const glyph = glyphs().chars[cp];
+        units += glyph ? glyph[0] : glyphs().chars[63][0];
     }
-    return units * normalizeSize(px) / glyphs.em;
+    return units * normalizeSize(px) / glyphs().em;
 }
 
 function width(o) {

@@ -1,3 +1,4 @@
+const {flatten,ops,memo}=require("./native");
 const test=require("node:test"), a=require("node:assert/strict"), Module=require("node:module");
 // A ui stub that keeps the tree: every constructor returns {p, children}. window.js is rendered
 // exactly as the host would, and the tests read keys/props instead of coordinates.
@@ -10,7 +11,7 @@ Module._load=function(request){
     return load.apply(this,arguments);
 };
 const create=require("../plugin/window");
-Module._load=load;
+require("../plugin/ink"); Module._load=load;
 
 function host(opts={}){
     const svgs=[], theme={dark:opts.dark!==false,handlers:[]}, docs=new Map(), locks=new Map(), lockListeners=new Set();
@@ -32,11 +33,11 @@ function host(opts={}){
     if(!opts.noTheme)services.Theme={IsDark:()=>theme.dark,Changed:{Connect(f){theme.handlers.push(f);return {};}}};
     const ctx={GetService:n=>services[n],CreateSignal:()=>({Fire(){fires++;}}),
         CreateEditor:()=>({v:"",Text(){return this.v;},SetText(v){this.v=v;}}),
-        AddMcpTool:()=>({}),AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {};}}};
+        AddMcpTool:()=>({}),AddMenuItem(){},AddCommand(){},AddPanel:v=>{panel=v;},FocusChanged:{Connect(){return {};}}};
     const state={locked:false,toggles:0};
     const options=opts.production?undefined:opts.lock===false?{lock:false}:{locked:()=>state.locked,onToggleLock(){state.toggles++;state.locked=!state.locked;}};
     const api=create(ctx,options);
-    const view={Handler:f=>f};
+    const view={Memo:memo(),Handler:f=>f};
     let size={width:opts.width||720,height:opts.height||700,sessionId:opts.sessionId||"s",directory:opts.directory||"/a"};
     function render(){
         const tree=panel.render(view,size),keys={},texts=[];
@@ -207,17 +208,16 @@ test("Texto has no field in the inspector: the editor opens on the paper and a l
 // ---------------------------------------------------------------------- theme --
 test("the Canvas follows Theme.IsDark: white paper in light, the Canvas paper in dark, repaint on Changed",()=>{
     const h=host();h.render();
-    const dark=h.boards().pop();a.ok(dark.includes('fill="#000000"'));
+    a.equal(h.render().__tree.p.fill,"#000000");
     h.theme.dark=false;h.theme.handlers.forEach(f=>f());a.ok(h.fires()>0);
-    const k=h.render();const light=h.boards().pop();
-    a.ok(light.includes('<rect width="100%" height="100%" fill="#ffffff"/>')&&!light.includes("#000000"));
+    const k=h.render();a.ok(ops(k.__tree).some(o=>o.color==="#dddddd"));
     a.equal(k.__tree.p.fill,"#ffffff");
-    a.equal(k.paper.image,light);
+    a.equal(k.paper.image,undefined);
     a.equal(k.paper.placeholder,"#00000000"); // let the backing image cover the upload
-    h.theme.dark=true;h.render();a.ok(h.boards().pop().includes('fill="#000000"'));
+    h.theme.dark=true;a.equal(h.render().__tree.p.fill,"#000000");
 });
 test("without a Theme service the Canvas stays dark",()=>{
-    const h=host({noTheme:true});h.render();a.ok(h.boards().pop().includes('fill="#000000"'));
+    a.equal(host({noTheme:true}).render().__tree.p.fill,"#000000");
 });
 test("a theme flip repaints once and fields or palette picks do not repaint the board",()=>{
     const h=host();h.render();const base=h.boards().length;
@@ -226,7 +226,7 @@ test("a theme flip repaints once and fields or palette picks do not repaint the 
     a.equal(h.boards().length,base);
     h.render()["tool-text"].onPress();h.render();
     a.ok(h.boards().length-base<=1,h.boards().length-base);          // the tool switch repaints at most once
-    const before=h.boards().length;h.theme.dark=false;h.render();h.render();a.equal(h.boards().length,before+1);
+    h.theme.dark=false;a.equal(h.render().__tree.p.fill,"#ffffff");a.equal(h.boards().length,base);
 });
 
 // ------------------------------------------------------------ production lock --
@@ -351,14 +351,14 @@ test("line and fill style rows commit only their type and share the same undo",(
     h.api.undo();a.equal(s().doc[1].fillStyle,"solid");
 });
 
-test("pan keeps the last opaque frame under the input surface without writing or crossing servers",()=>{
+test("pan keeps the GPU grid under the input surface without writing or crossing servers",()=>{
     const h=host(), first=h.render();
     a.equal(first["paper-frame"],undefined);
     a.match(first["pick-ink-7"].label,/Neutro \(seleccionado\)/);
     first.paper.onScroll({dx:13,dy:17});
     const moved=h.render();
-    a.notEqual(moved.paper.image,first.paper.image);
-    a.equal(moved["paper-frame"].image,first.paper.image);
+    a.notDeepEqual(moved["paper-layer"].pin,first["paper-layer"].pin);
+    a.equal(moved.paper.image,undefined);
     a.equal(moved.paper.placeholder,"#00000000");
     a.equal(h.drawingsVersion(),0);
     h.server.key="other";
