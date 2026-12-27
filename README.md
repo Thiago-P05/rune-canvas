@@ -113,3 +113,7 @@ verificar al instalar y recargar, fuera de esta unidad.
 
 `skill/canvas-draw` es la copia de la skill del Canvas, con la versión del plugin
 actualizada a 0.8.1. No se instaló en `~/.config` ni en el perfil de Rune.
+
+## Licencia
+
+El código propio usa [MIT](LICENSE). Lo que es de terceros conserva su licencia: ver [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
