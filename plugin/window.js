@@ -11,9 +11,7 @@ const {createImageChannel}=require("./canvas-images");
 const photos=require("./canvas-photos");
 const canvasLock=require("./canvas-lock");
 const canvasStyle=require("./canvas-style");
-// Wheel: an unmodified wheel or trackpad pans. A Ctrl/Cmd/Meta wheel does nothing here; the
-// installed host already turns it into a MagnifyEvent at the app root, and the panel only zooms
-// through its own controls (- / + and the percentage).
+// Wheel: an unmodified wheel or trackpad pans; with Ctrl/Cmd or Alt it zooms at the pointer.
 // [id, icon, name, hint shown above the bar, shortcut]. Cursor and Mano come first and the
 // one-letter shortcuts only work while the canvas has the keyboard (never inside an editor).
 const tools=[
@@ -745,13 +743,13 @@ module.exports=function create(ctx,options={}){
                     update(m.finish(s,e.x,e.y));
                 }),
                 onScroll:fn(e=>{
-                    // Ctrl/Cmd/Meta+wheel is inert in the panel: the host turns it into a magnify
-                    // at the app root, so a modified scroll must not pan or zoom the board.
-                    if(e.mod||e.ctrl||e.meta)return;
+                    // Ctrl/Cmd (or Alt)+wheel zooms at the pointer; an unmodified wheel pans.
+                    const zooming=e.mod||e.ctrl||e.meta||e.alt;
+                    if(zooming&&!e.dy)return;
                     // A screen-space guide must not bridge two camera frames: drop the sweep
                     // before the pan lands.
                     if(s.drag&&s.drag.tool==="erase")m.cancel(s);
-                    if(e.alt){m.scale(s,Math.exp(-e.dy*.005),e.x,e.y);zoomMoved();return;}
+                    if(zooming){m.scale(s,Math.exp(-e.dy*.005),e.x,e.y);zoomMoved();return;}
                     s.x-=e.dx;s.y-=e.dy;cameraMoved();
                 }),
                 onKeyDown:act(onKey)

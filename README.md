@@ -5,14 +5,14 @@ Vista del panel Canvas junto al chat.
 # rune-canvas — Canvas (extensión local de Rune)
 
 Lienzo vectorial junto al chat. Esta carpeta es una **fuente nueva y autocontenida**
-del panel Canvas, separada de Arquitectura. La fuente es **0.9.3**. El fondo oscuro es negro y la interfaz usa grises neutros.
+del panel Canvas, separada de Arquitectura. La fuente es **0.9.4**. El fondo oscuro es negro y la interfaz usa grises neutros.
 
 ## Manifiesto
 
 ```toml
 id = "rune-canvas"
 name = "Canvas"
-version = "0.9.3"
+version = "0.9.4"
 contract = "1.22"
 entry = "init.js"
 capabilities = ["workspace-write", "clipboard-read"]
@@ -36,6 +36,7 @@ stores: drawings, architectures, canvasLocks (session)
   que conservan su clave, así que la escena la renueva cuando cambian de lugar.
 - Las capas de tinta quedan guardadas y se rehacen solo al cruzar un borde de grilla, no en cada
   movimiento.
+- La rueda mueve la vista; con **Ctrl** hace zoom donde está el mouse.
 - Se abre desde el selector **+** o con **Ctrl+Alt+D**.
 
 ## Producción (`plugin/`)
@@ -103,7 +104,7 @@ fila con un objetivo de 24 pt.
 node --test test/*.test.js
 ```
 
-Resultado en 0.9.3: **351 pass, 0 fail**.
+Resultado en 0.9.4: **351 pass, 0 fail**.
 
 El test del puente usa un host falso: prueba la forma y las garantías de
 `get(key)`, no la activación real entre dos plugins instalados. Eso sólo se puede

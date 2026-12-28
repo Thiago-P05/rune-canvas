@@ -374,16 +374,20 @@ test("canvas_draw is refused while an erase sweep is in progress",()=>{
 });
 
 
-test("Ctrl/Cmd/Meta wheel is inert: the Canvas keeps its camera and never writes",()=>{
+test("Ctrl/Cmd/Alt wheel zooms at the pointer, a horizontal one does nothing, and none of them writes",()=>{
     const h=host();h.spec.call(ROW,CALL);
     const s=h.surface(),z0=h.api.state().zoom,x0=h.api.state().x,y0=h.api.state().y;
     const doc=JSON.stringify(h.api.state().doc),version=h.store.Version(),past=h.api.state().past.length;
-    for(const ev of [{ctrl:true,mod:true,precise:true,dy:-2},{ctrl:true,mod:true,precise:false,dx:6,dy:0},
-                     {ctrl:true,mod:true,precise:false,dy:-1},{meta:true,precise:true,dy:2},
-                     {mod:true,precise:false,dy:1}])
-        s.onScroll({...ev,x:400,y:200});
+    s.onScroll({ctrl:true,mod:true,dx:6,dy:0,x:400,y:200});
     a.equal(h.api.state().zoom,z0);
     a.equal(h.api.state().x,x0);a.equal(h.api.state().y,y0);
+    const under=()=>{const st=h.api.state();return [(400-st.x)/st.zoom,(200-st.y)/st.zoom];},p0=under();
+    for(const mod of [{ctrl:true,mod:true},{mod:true},{meta:true},{alt:true}]){
+        const before=h.api.state().zoom;
+        s.onScroll({...mod,dy:-40,x:400,y:200});a.ok(h.api.state().zoom>before);
+        under().forEach((v,i)=>a.ok(Math.abs(v-p0[i])<1e-6));
+        s.onScroll({...mod,dy:40,x:400,y:200});a.ok(Math.abs(h.api.state().zoom-before)<1e-9);
+    }
     a.equal(JSON.stringify(h.api.state().doc),doc);
     a.equal(h.api.state().past.length,past);
     a.equal(h.store.Version(),version);

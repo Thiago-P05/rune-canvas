@@ -173,10 +173,10 @@ test("locked is read-only: every write is refused, Mano pans and zoom stays",()=
     a.equal(s().style.fill,"none");
     k.paper.onPointerDown({x:300,y:300,button:"left"});k.paper.onPointerMove({x:340,y:330});k.paper.onPointerUp({x:340,y:330,button:"left"});
     a.equal(s().doc.length,1);a.equal(s().past.length,1);
-    // the camera still moves with a plain wheel; a modified wheel is inert
+    // the camera still moves with a plain wheel, and Ctrl+wheel zooms
     const z0=s().zoom,y0=s().y;k.paper.onScroll({dx:0,dy:20,x:10,y:10});
     a.notEqual(s().y,y0);a.equal(s().zoom,z0);
-    k.paper.onScroll({ctrl:true,mod:true,dy:-1,precise:false,x:10,y:10});a.equal(s().zoom,z0);
+    k.paper.onScroll({ctrl:true,mod:true,dy:-1,precise:false,x:10,y:10});a.ok(s().zoom>z0);
     // unlock restores the previous tool
     h.render().lock.onPress();k=h.render();a.equal(s().tool,"erase");a.ok(!k["tool-pen"].disabled);
 });
@@ -255,7 +255,7 @@ test("production create(ctx) persists the board lock, blocks every manual write 
     k.paper.onScroll({precise:false,dx:0,dy:-40,x:400,y:200});
     a.notEqual(h.api.state().y,y);
     k.paper.onScroll({ctrl:true,mod:true,precise:false,dy:-1,x:400,y:200});
-    a.equal(h.api.state().zoom,z);
+    a.ok(h.api.state().zoom>z);
     k=h.render();k.lock.onPress();a.equal(h.locks.get("project:/a"),false);
     k=h.render();a.equal(h.api.state().tool,"pen");a.ok(!k["tool-pen"].disabled);
     down(k,100,100);k.paper.onPointerMove({x:180,y:140});k.paper.onPointerUp({x:180,y:140,button:"left"});
