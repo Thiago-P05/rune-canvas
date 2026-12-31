@@ -50,6 +50,7 @@ function host(opts={}){
         Layout:{OpenPanel(){},PanelState:()=>state.visible},
         Images:{FromSvg:()=>null,State:()=>({status:"missing"}),Release(){}},
         Servers:{Current:()=>server.key},
+        ...(opts.sessions?{Sessions:opts.sessions}:{}),
         Store:{SessionValue:(name)=>name==="canvasLocks"?locks:store},
     };
     const ctx={
@@ -571,4 +572,13 @@ test("optional style fields survive the board Store and a new window",()=>{
         {penMode:undefined,lineStyle:undefined,fillStyle:"hatch"},
     ]);
     a.equal(w.docs.get(h.key).length,3);
+});
+
+test("a call for a chat that is not on screen is saved, unless its board is locked",async()=>{
+    const h=host({sessions:{Routed:()=>({id:"ses_z",directory:"/z"}),Get:id=>id==="ses_n"?{id,directory:"/n"}:null}});
+    const call={sessionId:"ses_n",directory:"/n"},key=m.key("/n","ses_n");
+    const r=await h.spec.call(FACE,call);
+    a.equal(r.ok,true);a.equal(r.onScreen,false);a.equal(h.world.docs.get(key).length,4);a.equal(h.adds.doc.length,0);
+    h.locks.Set(key,true);
+    await a.rejects(h.spec.call(FACE,call),/locked/);a.equal(h.world.docs.get(key).length,4);
 });

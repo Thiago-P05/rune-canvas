@@ -66,6 +66,13 @@ function createLock(ctx, options, board, refresh) {
         return !!s.Get(b.key);
     }
 
+    // The stored lock of any board, for a call that writes without the panel on screen.
+    function stored(key) {
+        if (externalValue) return !!opts.locked();
+        const s = getStore();
+        return s ? !!s.Get(key) : !!memory.get(key || "");
+    }
+
     function available() {
         if (externalToggle) return true;
         if (!useStore) return false;
@@ -112,6 +119,7 @@ function createLock(ctx, options, board, refresh) {
 
     return {
         value,
+        stored,
         available,
         toggle,
         get connection() { return connection; },

@@ -63,8 +63,9 @@ const DESCRIPTION=[
     "next to the chat, not the transcript. It appends to the existing drawing and the whole batch is",
     "one undo step. Coordinates are fractions (0..1) of the visible canvas; the current pan and zoom",
     "and a 14 pt margin are applied, so shapes stay in view. Supported: ellipse, rect, pen, line,",
-    "arrow and text, with a fixed palette, finite sizes and bounded counts. If the panel is not open",
-    "and visible for the calling session, it fails without changing anything; open it with /canvas."
+    "arrow and text, with a fixed palette, finite sizes and bounded counts. The panel does",
+    "not need to be open: the call opens it by itself in the calling chat. If that chat is not on",
+    "screen, the drawing is saved and onScreen is false; it shows when the person returns."
 ].join(" ");
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 // Host scheduling is optional for the plugin contract: a stub host (the unit tests) simply runs
@@ -575,7 +576,20 @@ module.exports=function create(ctx,options={}){
         return {ok:true,added:result.added,total:result.total,rev,undo:s.past.length,
             redo:s.future.length,viewport:result.viewport,bounds:result.bounds};
     }
-    const spec={name:"canvas_draw",description:DESCRIPTION,inputSchema:draw.schema(),call};
+    // The same batch when the board is not on screen: laid out on a panel of the usual size, with
+    // the board's initial view, and written straight to its stored drawing.
+    function save(args,who){
+        const key=m.key(who.directory,who.sessionId);
+        if(!key) throw new Error("canvas_draw: context: the call has no workspace. Nothing was drawn");
+        if(lock&&lock.stored(key)) throw new Error("canvas_draw: locked: this board is read-only. Unlock it in the Canvas panel, then call again. Nothing was drawn");
+        const board=m.state(store.Get(key)), seen=panel.w>1&&panel.h>1;
+        const result=draw.apply(board,{w:seen?panel.w:440,h:seen?panel.h:700,x:board.x,y:board.y,zoom:board.zoom},args);
+        store.Set(key,m.image.forStore(board.doc));
+        if(panel.open)refresh();
+        return {ok:true,onScreen:false,added:result.added,total:result.total,viewport:result.viewport,bounds:result.bounds};
+    }
+    const opener=require("./opener")({ctx,layout,servers,panelId:"main",keyOf:m.key,current:currentPanel});
+    const spec={name:"canvas_draw",description:DESCRIPTION,inputSchema:draw.schema(),call:(args,context)=>opener.run(args,context,call,save)};
     const registered=ctx.AddMcpTool(spec);
     if(!registered) throw new Error("canvas_draw: the host did not register the MCP tool");
     ctx.AddCommand({id:"open",title:"Abrir Canvas",slash:{name:"canvas"},bind:"mod+alt+d",requiresSession:true,run:()=>layout.OpenPanel("main")});

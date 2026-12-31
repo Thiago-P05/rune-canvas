@@ -1,6 +1,6 @@
 id = "rune-canvas"
 name = "Canvas"
-version = "0.9.4"
+version = "0.9.5"
 contract = "1.22"
 entry = "init.js"
 capabilities = ["workspace-write", "clipboard-read"]

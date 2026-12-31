@@ -5,14 +5,20 @@ Vista del panel Canvas junto al chat.
 # rune-canvas — Canvas (extensión local de Rune)
 
 Lienzo vectorial junto al chat. Esta carpeta es una **fuente nueva y autocontenida**
-del panel Canvas, separada de Arquitectura. La fuente es **0.9.4**. El fondo oscuro es negro y la interfaz usa grises neutros.
+del panel Canvas, separada de Arquitectura. La fuente es **0.9.5**. El fondo oscuro es negro y la interfaz usa grises neutros.
+
+## El agente abre el panel solo
+
+La herramienta no necesita que el panel esté abierto: la llamada lo abre en el chat que la hizo, espera a
+que se dibuje y agrega el dibujo. Las llamadas de un subagente cuentan para el chat que lo lanzó. Si la persona
+está en otro chat no se la mueve: queda guardado (`onScreen: false`) y el panel se abre cuando vuelve.
 
 ## Manifiesto
 
 ```toml
 id = "rune-canvas"
 name = "Canvas"
-version = "0.9.4"
+version = "0.9.5"
 contract = "1.22"
 entry = "init.js"
 capabilities = ["workspace-write", "clipboard-read"]
@@ -104,7 +110,7 @@ fila con un objetivo de 24 pt.
 node --test test/*.test.js
 ```
 
-Resultado en 0.9.4: **351 pass, 0 fail**.
+Resultado en 0.9.5: **356 pass, 0 fail**.
 
 El test del puente usa un host falso: prueba la forma y las garantías de
 `get(key)`, no la activación real entre dos plugins instalados. Eso sólo se puede
